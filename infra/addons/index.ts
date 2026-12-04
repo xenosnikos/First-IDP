@@ -248,7 +248,10 @@ new aws.iam.RolePolicy("eso-nebula-plo-read", {
 // only twizz-eso reading these five, so no preview workload loses anything it uses.
 // Application secrets (preview/moly-backend, preview/twizz-sentinel, preview/<service>/<env>,
 // ...) stay readable: that is what the role is for.
-export const PREVIEW_PODS_DENIED_SECRETS = ["preview/nebula", "preview/github", "preview/github-app", "preview/google-sso", "preview/admin-gate"] as const;
+// preview/netbird (reusable setup key of the non-prod router) and preview/vercel-admin-bypass
+// were added on 2026-12-04 after a review found them readable by preview pods; applied live
+// with put-role-policy the same day, this keeps Pulumi in step (docs/NEBULA-SSO-PLAN.md Phase 0).
+export const PREVIEW_PODS_DENIED_SECRETS = ["preview/nebula", "preview/github", "preview/github-app", "preview/google-sso", "preview/admin-gate", "preview/netbird", "preview/vercel-admin-bypass"] as const;
 new aws.iam.RolePolicy("preview-pods-deny-platform-secrets", {
   role: "twizz-nonprod-preview-pods",
   name: "twizz-preview-pods-deny-platform-secrets",
