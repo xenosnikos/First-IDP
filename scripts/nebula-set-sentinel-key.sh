@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Give Nebula's MCP endpoint read access to the STAGING twizz-sentinel API
 # (docs/NEBULA.md §N7): copies the READ key (SENTINEL_API_KEY, never the admin
-# key) from SM staging/twizz-sentinel into SM preview/nebula as
+# key) from SM staging/twizz-sentinel into SM nebula/dashboard as
 # SENTINEL_STAGING_API_KEY (ExternalSecret nebula-env extracts every key).
 #
 #   AWS_PROFILE=twizz bash scripts/nebula-set-sentinel-key.sh
@@ -19,7 +19,7 @@ umask 077
 
 REGION=eu-west-1
 SRC=staging/twizz-sentinel
-DST=preview/nebula
+DST=nebula/dashboard
 KEY=SENTINEL_STAGING_API_KEY
 URL_KEY=""
 if [ "${1:-}" = "--prod" ]; then

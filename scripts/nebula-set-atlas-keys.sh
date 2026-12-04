@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Give Nebula read (and NonProd tier-change) access to MongoDB Atlas: merges
-# ATLAS_PUBLIC_KEY / ATLAS_PRIVATE_KEY / ATLAS_PROJECT_ID into SM preview/nebula
+# ATLAS_PUBLIC_KEY / ATLAS_PRIVATE_KEY / ATLAS_PROJECT_ID into SM nebula/dashboard
 # (ExternalSecret nebula-env extracts every key; docs/NEBULA.md §N5).
 #
 # The key pair is read from the environment, or from apps/dashboard/.env.local
@@ -19,7 +19,7 @@ set -euo pipefail
 umask 077
 
 REGION=eu-west-1
-SECRET=preview/nebula
+SECRET=nebula/dashboard
 ENV_FILE="$(dirname "$0")/../apps/dashboard/.env.local"
 PREFIX=ATLAS_
 if [ "${1:-}" = "--prod" ]; then

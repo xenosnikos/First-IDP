@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Put the Anthropic API key (and optional Observer caps) into SM preview/nebula
+# Put the Anthropic API key (and optional Observer caps) into SM nebula/dashboard
 # for the Nebula Observer (docs/NEBULA.md §N3.6). The dashboard's ExternalSecret
 # extracts every key of the blob, so no gitops change is needed — restart the
 # dashboard afterwards:
@@ -14,7 +14,7 @@ set -euo pipefail
 umask 077
 
 REGION=eu-west-1
-SECRET=preview/nebula
+SECRET=nebula/dashboard
 
 if [ -n "${NEBULA_ANTHROPIC_KEY_FILE:-}" ]; then
   KEY=$(tr -d '\r\n' < "$NEBULA_ANTHROPIC_KEY_FILE")
