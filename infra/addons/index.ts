@@ -262,8 +262,46 @@ new aws.iam.RolePolicy("preview-pods-deny-platform-secrets", {
         Sid: "NoPlatformSecrets",
         Effect: "Deny",
         Action: "secretsmanager:*",
-        Resource: [...PREVIEW_PODS_DENIED_SECRETS.map(secretArn), `arn:aws:secretsmanager:${region}:${acct}:secret:nebula/*`],
+        Resource: [...PREVIEW_PODS_DENIED_SECRETS.map(secretArn), `arn:aws:secretsmanager:${region}:${acct}:secret:nebula/*`, `arn:aws:secretsmanager:${region}:${acct}:secret:nebula-users/*`],
       },
     ],
   }),
 });
+
+// ── Nebula's own secret store (docs/NEBULA-SSO-PLAN.md Phase 0) ──────────────────────────────
+// Nebula's platform secrets move from preview/* (reachable by the shared ESO role, by
+// twizz-mcp-operator and, before the deny above, by preview pods) to nebula/*. Only this role
+// reads them, through the namespaced SecretStore `nebula-secrets` in ns nebula (twizz-gitops
+// apps/nebula/secret-store.yaml, ServiceAccount nebula-eso). Per-person AWS keys (nebula-users/*)
+// are never synced into Kubernetes: explicitly denied here.
+export const nebulaEsoRole = new aws.iam.Role("twizz-nebula-eso", {
+  name: "twizz-nebula-eso",
+  description: "ESO SecretStore nebula/nebula-secrets on EKS-Twizz-NonProd: read nebula/* only",
+  assumeRolePolicy: pulumi.all([ploOidc.arn, ploOidc.url]).apply(([arn, url]) => {
+    const host = url.replace(/^https?:\/\//, "");
+    return JSON.stringify({
+      Version: "2012-10-17",
+      Statement: [
+        {
+          Effect: "Allow",
+          Principal: { Federated: arn },
+          Action: "sts:AssumeRoleWithWebIdentity",
+          Condition: { StringEquals: { [`${host}:sub`]: "system:serviceaccount:nebula:nebula-eso", [`${host}:aud`]: "sts.amazonaws.com" } },
+        },
+      ],
+    });
+  }),
+  tags,
+});
+new aws.iam.RolePolicy("twizz-nebula-eso-policy", {
+  role: nebulaEsoRole.name,
+  name: "twizz-nebula-eso-read",
+  policy: JSON.stringify({
+    Version: "2012-10-17",
+    Statement: [
+      { Sid: "NebulaSecrets", Effect: "Allow", Action: ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"], Resource: `arn:aws:secretsmanager:${region}:${acct}:secret:nebula/*` },
+      { Sid: "NeverPerPersonKeys", Effect: "Deny", Action: "secretsmanager:*", Resource: `arn:aws:secretsmanager:${region}:${acct}:secret:nebula-users/*` },
+    ],
+  }),
+});
+export const nebulaEsoRoleArn = nebulaEsoRole.arn;

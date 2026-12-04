@@ -41,7 +41,7 @@ The deny wins over its `preview/*` allow, so preview pods cannot read Nebula's o
    - Check NetBird's peer list for devices nobody recognises.
 1. **Move Nebula's platform secrets.**
    - Move `preview/nebula`, `preview/github` and `preview/github-app` to `nebula/dashboard`, `nebula/github` and `nebula/github-app`.
-   - Serve them through a new `ClusterSecretStore` `nebula-secrets`. Its own IRSA role reads only `nebula/*`, excluding `nebula-users/*`, and `spec.conditions` limits it to the `nebula` namespace.
+   - Serve them through a new **namespaced** `SecretStore` `nebula-secrets` in `nebula` (ServiceAccount `nebula-eso`). Its IRSA role `twizz-nebula-eso` (addons stack) reads only `nebula/*` and is denied `nebula-users/*`. **Role and denies applied 2026-12-04.**
    - Explicitly deny `nebula/*` to the ESO role of the shared store and to `twizz-mcp-operator`.
    - **Rotate** the Postgres password and `AUTH_SECRET` (everyone signs in to Nebula again once), the GitHub OAuth client secret and the Atlas production key. Keep the old `preview/` copies disabled for 7 days, then delete them.
 2. **Per-person AWS keys** (§5) get their own prefix, `nebula-users/*`, which no ExternalSecret and no SecretStore may read. The dashboard role reads and writes it at runtime through the AWS SDK, and the provisioner role writes it. Add `nebula-users/*` to the preview-pods deny. Anyone who can merge an ExternalSecret therefore still cannot sync a person's key.
