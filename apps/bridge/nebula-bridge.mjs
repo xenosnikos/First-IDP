@@ -62,21 +62,38 @@ function openBrowser(url) {
   }
 }
 
-function takeLock() {
-  mkdirSync(DIR, { recursive: true, mode: 0o700 });
+// The lock holds the signing-in process id, so a lock left by a process that died (an app quit
+// mid sign-in) is taken over at once instead of blocking for 5 minutes.
+function lockHolderAlive() {
   try {
-    closeSync(openSync(LOCK_FILE, "wx", 0o600));
+    const pid = Number(readFileSync(LOCK_FILE, "utf8").trim());
+    if (!pid || Date.now() - statSync(LOCK_FILE).mtimeMs > LOGIN_TIMEOUT_MS) return false;
+    process.kill(pid, 0);
     return true;
-  } catch {
-    try {
-      if (Date.now() - statSync(LOCK_FILE).mtimeMs > LOGIN_TIMEOUT_MS) {
-        rmSync(LOCK_FILE, { force: true });
-        return takeLock();
-      }
-    } catch {}
-    return false;
+  } catch (e) {
+    return e && e.code === "EPERM";
   }
 }
+function takeLock() {
+  mkdirSync(DIR, { recursive: true, mode: 0o700 });
+  for (let i = 0; i < 2; i++) {
+    try {
+      const fd = openSync(LOCK_FILE, "wx", 0o600);
+      writeFileSync(fd, String(process.pid));
+      closeSync(fd);
+      return true;
+    } catch {
+      if (lockHolderAlive()) return false;
+      rmSync(LOCK_FILE, { force: true });
+    }
+  }
+  return false;
+}
+process.on("exit", () => {
+  try {
+    if (Number(readFileSync(LOCK_FILE, "utf8").trim()) === process.pid) rmSync(LOCK_FILE, { force: true });
+  } catch {}
+});
 
 async function browserLogin() {
   const verifier = b64url(randomBytes(48));
@@ -96,7 +113,8 @@ async function browserLogin() {
   const redirectUri = `http://127.0.0.1:${server.address().port}/callback`;
   const q = new URLSearchParams({ response_type: "code", client_id: CLIENT_ID, redirect_uri: redirectUri, code_challenge: challenge, code_challenge_method: "S256", state });
   const url = `${BASE}/api/oauth/authorize?${q}`;
-  log("opening the browser for Nebula sign-in (Google, twizz.com)…");
+  lastLoginUrl = url;
+  log(`opening the browser for Nebula sign-in (Google, twizz.com). If nothing opens, use: ${url}`);
   openBrowser(url);
   const timer = setTimeout(() => rejectCode(new Error("sign-in not finished within 5 minutes")), LOGIN_TIMEOUT_MS);
   try {
@@ -118,6 +136,17 @@ async function browserLogin() {
 }
 
 let loginInFlight = null;
+let lastLoginUrl = null;
+/** A tool call made while the sign-in is open waits up to a minute, then answers with the link
+ *  (so a person whose browser did not open still sees where to sign in, inside Claude). */
+function withSignInHint(p) {
+  return Promise.race([
+    p,
+    sleep(60_000).then(() => {
+      throw new Error(`finish signing in to Nebula in your browser${lastLoginUrl ? `: ${lastLoginUrl}` : ""}, then retry`);
+    }),
+  ]);
+}
 /** A valid token: from the file, from another app's sign-in in progress, or a new browser sign-in. */
 function getToken({ interactive = true } = {}) {
   const t = readToken();
@@ -197,9 +226,9 @@ async function forward(msg) {
   for (let attempt = 0; attempt < 2; attempt++) {
     let token;
     try {
-      token = await getToken();
+      token = await withSignInHint(getToken());
     } catch (e) {
-      return fail(`Nebula sign-in did not complete: ${e.message}`);
+      return fail(`Nebula sign-in not complete: ${e.message}`);
     }
     let r;
     try {
