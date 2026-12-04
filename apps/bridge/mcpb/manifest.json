@@ -1,0 +1,22 @@
+{
+  "manifest_version": "0.2",
+  "name": "twizz-nebula",
+  "display_name": "TWIZZ Nebula",
+  "version": "0.1.0",
+  "description": "Nebula, TWIZZ's internal platform, in Claude: environments, logs, monitor, capacity. Sign in once with your twizz.com Google account; needs NetBird connected.",
+  "long_description": "Connects Claude to Nebula (https://nebula.prv.twizz.com) over the NetBird VPN. On first use your browser opens the Nebula sign-in (Google, twizz.com); the token is kept on this computer for 12 hours and shared with Claude Code. Nebula holds every credential; what you can read or do is set by your Nebula admin.",
+  "author": { "name": "TWIZZ platform" },
+  "server": {
+    "type": "node",
+    "entry_point": "server/nebula-bridge.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/nebula-bridge.mjs"],
+      "env": {}
+    }
+  },
+  "compatibility": {
+    "platforms": ["darwin", "win32", "linux"],
+    "runtimes": { "node": ">=18.0.0" }
+  }
+}
