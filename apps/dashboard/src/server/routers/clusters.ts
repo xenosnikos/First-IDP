@@ -1,10 +1,10 @@
 import { z } from "zod";
+import { operatorFor } from "../access";
 import { router, protectedProcedure } from "../trpc";
 import { TRPCError } from "@trpc/server";
 import { awsService, LOG_NAME_RE, archiveQueryPlan, searchArchive } from "@twizz-idp/core";
 import { redact, redactionTotal } from "@twizz-idp/observer/logs";
 import { podWord } from "@/lib/nebula/status";
-import { isOperator } from "@/lib/nebula/operators";
 import { searchFingerprint } from "@/lib/nebula/fingerprint";
 
 // Clusters page (docs/NEBULA.md §N3.4). QUERIES ONLY, by construction: this
@@ -62,7 +62,7 @@ export const clustersRouter = router({
       const login = (ctx.session as { login?: string } | null)?.login ?? "unknown";
       const audit = (allowed: boolean, detail: Record<string, unknown>) =>
         ctx.prisma.auditLog.create({ data: { actor: login, action: "nebula.archive_search", allowed, detail: { env: input.env, from: input.from, to: input.to, contains: input.contains === undefined ? undefined : searchFingerprint(input.contains), pod: input.pod, limit: input.limit, ...detail } } });
-      if (!isOperator(login)) {
+      if (!(await operatorFor(ctx.prisma, ctx.session))) {
         await audit(false, { reason: "not a Nebula operator" }).catch(() => {});
         throw new TRPCError({ code: "FORBIDDEN", message: "the sentinel log archive (raw prod lines) is for Nebula operators" });
       }

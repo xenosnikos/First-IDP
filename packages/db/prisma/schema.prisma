@@ -13,8 +13,16 @@ generator client {
 
 model User {
   id          String     @id @default(cuid())
-  githubLogin String     @unique
+  // GitHub login: optional since Google sign-in (docs/NEBULA-SSO-PLAN.md §3); every
+  // seeded person keeps one, which env ownership and the legacy checks still use.
+  githubLogin String?    @unique
   githubId    String?    @unique
+  // The identity (twizz.com Google account). Nullable until the seed backfills every
+  // row; a later migration makes it required.
+  googleEmail String?    @unique
+  // Per-person scopes (lib/access/scopes.ts SCOPES), edited on the Access page.
+  scopes      String[]   @default([])
+  disabled    Boolean    @default(false)
   name        String?
   email       String?
   avatarUrl   String?

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { isOperator } from "@/lib/nebula/operators";
+import { operatorFor } from "@/server/access";
+import { prisma } from "@twizz-idp/db";
 import { EnvironmentsGrid } from "@/components/environments/environments-grid";
 
 export const metadata: Metadata = { title: "Environments" };
@@ -15,5 +16,5 @@ export default async function EnvironmentsPage() {
   const session = await auth();
   if (!session?.user) redirect("/");
   const login = (session as { login?: string }).login ?? "";
-  return <EnvironmentsGrid operator={isOperator(login)} login={login} />;
+  return <EnvironmentsGrid operator={await operatorFor(prisma, session)} login={login} />;
 }

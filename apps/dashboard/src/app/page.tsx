@@ -33,6 +33,21 @@ export default async function Home() {
             Sign in with GitHub
           </button>
         </form>
+        {process.env.GOOGLE_CLIENT_ID && (
+          <form
+            action={async () => {
+              "use server";
+              await signIn("google");
+            }}
+          >
+            <button
+              type="submit"
+              style={{ fontFamily: "inherit", fontSize: 11, letterSpacing: "0.12em", textTransform: "uppercase", padding: "10px 18px", borderRadius: "var(--n-radius)", border: "1px solid var(--n-ion)", background: "transparent", color: "var(--n-ion)", cursor: "pointer" }}
+            >
+              Sign in with Google (twizz.com)
+            </button>
+          </form>
+        )}
       </div>
     </main>
   );

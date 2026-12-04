@@ -9,6 +9,7 @@ import { createObserverClient, runConfigurator, type ConfiguratorEvent } from "@
 import { auditConfiguratorRun, auditToolCalls, configuratorStatus, repoReaderFor } from "@/server/nebula/configurator";
 import { githubFor, orgRepo } from "@/server/routers/project";
 import { platformToken, sessionToken } from "@/server/nebula/github-session";
+import { routeAccess } from "@/server/access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,6 +33,10 @@ export async function POST(req: Request): Promise<Response> {
   const parsed = bodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return json(400, { word: "FAIL", message: "invalid request", issues: parsed.error.issues.slice(0, 5) });
   const { ref, sha, hints, kindHint } = parsed.data;
+
+  // drafting a spin-up config is part of creating your own env (scope env:own, plan §3)
+  const access = await routeAccess(prisma, session, ["env:own"]);
+  if (!access.allowed) return json(403, { word: "DENIED", message: access.reason ?? "not allowed" });
   let target: ReturnType<typeof orgRepo>;
   try {
     target = orgRepo(parsed.data.repo);

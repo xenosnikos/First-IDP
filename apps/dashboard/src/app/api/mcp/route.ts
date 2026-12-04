@@ -12,7 +12,7 @@ import { authenticateMcp } from "@/server/mcp/auth";
 import { registerNebulaTools } from "@/server/mcp/tools";
 import { sentinelGet } from "@/server/mcp/sentinel";
 import { observerDeps } from "@/server/nebula/observer";
-import { isOperator } from "@/lib/nebula/operators";
+import { operatorFor } from "@/server/access";
 import type { Context } from "@/server/context";
 
 export const runtime = "nodejs";
@@ -51,7 +51,8 @@ export async function POST(req: Request): Promise<Response> {
   if (!auth.ok) return jsonRpcError(auth.status, auth.reason);
   const { login, google, aws, scopes } = auth.session;
   // authority comes from the IDP, resolved here — never from anything the client sends
-  const operator = isOperator(login);
+  // operator = env:any once NEBULA_SCOPES=enforce; NEBULA_OPERATORS until then (server/access.ts)
+  const operator = await operatorFor(prisma, auth.session as unknown as { login?: string });
 
   const ctx = { session: auth.session, prisma } as unknown as Context;
   const server = new McpServer({ name: "nebula", version: "0.1.0" }, { instructions: INSTRUCTIONS });

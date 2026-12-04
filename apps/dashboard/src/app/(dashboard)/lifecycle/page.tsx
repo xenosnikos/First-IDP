@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { isOperator } from "@/lib/nebula/operators";
+import { operatorFor } from "@/server/access";
+import { prisma } from "@twizz-idp/db";
 import { LifecycleView } from "@/components/lifecycle/lifecycle-view";
 
 export const metadata: Metadata = { title: "Lifecycle" };
@@ -15,5 +16,5 @@ export default async function LifecyclePage() {
   const session = await auth();
   if (!session?.user) redirect("/");
   const login = (session as { login?: string }).login ?? "";
-  return <LifecycleView operator={isOperator(login)} login={login} />;
+  return <LifecycleView operator={await operatorFor(prisma, session)} login={login} />;
 }

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { isOperator } from "@/lib/nebula/operators";
+import { operatorFor } from "@/server/access";
+import { prisma } from "@twizz-idp/db";
 import { MonitorView } from "@/components/monitor/monitor-view";
 
 export const metadata: Metadata = { title: "Monitor" };
@@ -15,5 +16,5 @@ export default async function MonitorPage({ searchParams }: { searchParams: Prom
   if (!session?.user) redirect("/");
   const login = (session as { login?: string }).login ?? "";
   const { tier } = await searchParams;
-  return <MonitorView operator={isOperator(login)} initialTier={tier === "staging" ? "staging" : "production"} />;
+  return <MonitorView operator={await operatorFor(prisma, session)} initialTier={tier === "staging" ? "staging" : "production"} />;
 }

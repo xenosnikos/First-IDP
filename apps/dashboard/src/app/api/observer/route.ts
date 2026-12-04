@@ -10,6 +10,8 @@ import { LOG_NAME_RE } from "@twizz-idp/core";
 import { createObserverClient, runObserver, type ObserverEvent } from "@twizz-idp/observer";
 import { CLUSTERS } from "@/server/routers/clusters";
 import { auditObserverRun, observerConfigured, observerDeps, observerStatus } from "@/server/nebula/observer";
+import { routeAccess } from "@/server/access";
+import { readScope, tierOf } from "@/lib/access/scopes";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,6 +44,13 @@ export async function POST(req: Request): Promise<Response> {
   const parsed = bodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return json(400, { word: "FAIL", message: "invalid request", issues: parsed.error.issues.slice(0, 5) });
   const { scope, kind, history, selection, userText } = parsed.data;
+
+  // the same scope rule as the log tools: read access to the cluster asked about (plan §3)
+  const access = await routeAccess(prisma, session, [readScope(tierOf(scope.cluster) ?? "production")]);
+  if (!access.allowed) {
+    await auditObserverRun(prisma, { login, kind, scope, allowed: false, detail: { reason: access.reason } });
+    return json(403, { word: "DENIED", message: access.reason ?? "not allowed" });
+  }
 
   const from = Date.parse(scope.from);
   const to = Date.parse(scope.to);
