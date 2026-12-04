@@ -88,6 +88,13 @@ describe("code → token → person", () => {
     const old = await issueCode(db, "u1", { redirectUri: REDIRECT, codeChallenge: challenge }, Date.now() - 10 * 60_000);
     expect((await ex(db, old)).ok).toBe(false);
   });
+  it("treats 127.0.0.1 and localhost as the same loopback redirect (Next.js rewrites one to the other)", async () => {
+    const db = fakeDb([{ id: "u1" }]);
+    const code = await issueCode(db, "u1", { redirectUri: "http://localhost:53123/callback", codeChallenge: challenge });
+    expect((await ex(db, code, { redirectUri: "http://127.0.0.1:53123/callback" })).ok).toBe(true);
+    const code2 = await issueCode(db, "u1", { redirectUri: "http://localhost:53123/callback", codeChallenge: challenge });
+    expect((await ex(db, code2, { redirectUri: "http://127.0.0.1:53124/callback" })).ok).toBe(false);
+  });
   it("refuses a disabled person at exchange and on every later call", async () => {
     const users = [{ id: "u1", disabled: false }];
     const db = fakeDb(users);

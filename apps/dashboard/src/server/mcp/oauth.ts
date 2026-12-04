@@ -31,6 +31,14 @@ export function loopbackRedirectOk(raw: string | null | undefined): boolean {
   return u.protocol === "http:" && (u.hostname === "127.0.0.1" || u.hostname === "localhost") && !!u.port && u.pathname === "/callback" && !u.username && !u.password && !u.hash;
 }
 
+/** The loopback redirect in one spelling: Next.js rewrites `127.0.0.1` to `localhost` anywhere in
+ *  a request URL (query included), so the same bridge address can arrive both ways. */
+export function canonicalRedirect(raw: string): string {
+  const u = new URL(raw);
+  if (u.hostname === "127.0.0.1") u.hostname = "localhost";
+  return u.toString();
+}
+
 /** PKCE S256: BASE64URL(SHA256(verifier)) == challenge; verifier 43–128 chars per RFC 7636. */
 export function pkceOk(verifier: string | null | undefined, challenge: string): boolean {
   if (!verifier || !/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) return false;
@@ -54,7 +62,7 @@ export function authorizeProblem(p: AuthorizeParams): string | null {
 export async function issueCode(prisma: PrismaClient, userId: string, p: { redirectUri: string; codeChallenge: string }, now = Date.now()): Promise<string> {
   const code = newSecret();
   await prisma.oAuthCode.deleteMany({ where: { expiresAt: { lt: new Date(now) } } }).catch(() => {});
-  await prisma.oAuthCode.create({ data: { codeHash: sha256(code), userId, clientId: CLIENT_ID, redirectUri: p.redirectUri, codeChallenge: p.codeChallenge, expiresAt: new Date(now + CODE_TTL_MS) } });
+  await prisma.oAuthCode.create({ data: { codeHash: sha256(code), userId, clientId: CLIENT_ID, redirectUri: canonicalRedirect(p.redirectUri), codeChallenge: p.codeChallenge, expiresAt: new Date(now + CODE_TTL_MS) } });
   return code;
 }
 
@@ -71,7 +79,8 @@ export async function exchangeCode(prisma: PrismaClient, p: { grantType: string 
   const claimed = await prisma.oAuthCode.updateMany({ where: { codeHash: hash, usedAt: null, expiresAt: { gt: new Date(now) } }, data: { usedAt: new Date(now) } });
   if (claimed.count !== 1) return bad("code unknown, expired or already used");
   const row = await prisma.oAuthCode.findUnique({ where: { codeHash: hash } });
-  if (!row || row.clientId !== p.clientId || row.redirectUri !== p.redirectUri) return bad("code was issued for another client or redirect_uri");
+  if (!loopbackRedirectOk(p.redirectUri)) return bad("redirect_uri must be a loopback callback", "invalid_request");
+  if (!row || row.clientId !== p.clientId || canonicalRedirect(row.redirectUri) !== canonicalRedirect(p.redirectUri)) return bad("code was issued for another client or redirect_uri");
   if (!pkceOk(p.codeVerifier, row.codeChallenge)) return bad("PKCE verification failed");
   const user = await prisma.user.findUnique({ where: { id: row.userId }, select: { id: true, disabled: true } });
   if (!user || user.disabled) return bad("person is disabled or gone");
