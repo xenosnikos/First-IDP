@@ -231,19 +231,26 @@ The model never confirms a production write by itself.
 - the scripts `nebula-mcp-iam.sh`, `nebula-mcp-bind.sh` and `nebula-allow-login.sh`;
 - gcloud, gh and the AWS CLI on laptops.
 
-## Build status (2026-12-04)
+## Build status (2026-12-04, 16:00 UTC)
 
-- **Phase 0:**
-  - Done: the denies, the `twizz-nebula-eso` role and the `nebula/dashboard` copy (all applied), and the scripts.
-  - Open: twizz-gitops#19 to merge; rotate `AUTH_SECRET` and the Postgres password; disable `preview/nebula` after 7 days; NetBird key revoke (owner); Atlas and GitHub OAuth rotation (owner).
-- **Phase 1 code** is on branch `feat/nebula-sso`:
-  - scopes, the middleware, the routes, Google sign-in, migration `0004_person_scopes`, the Access page, `scripts/nebula-seed-people.sh` with `scripts/nebula-people.json`;
-  - 534 tests pass.
-- **Phase 1 still open:**
+- **Phase 0, done:**
+  - the preview-pod denies (`netbird`, `vercel-admin-bypass`, `nebula-users/*`);
+  - role `twizz-nebula-eso`;
+  - `nebula/dashboard` behind the SecretStore `nebula-secrets` (twizz-gitops#19);
+  - `AUTH_SECRET` and the Postgres password rotated;
+  - the Google client added to `nebula/dashboard`.
+- **Phase 0, open:**
+  - disable `preview/nebula` after 2026-12-11;
+  - the owner rotates the NetBird setup key, the Atlas production key and the GitHub OAuth secret.
+- **Phase 1, live:**
+  - xenosnikos/First-IDP#15 is open; it was deployed from its branch head `6bbd8b8` through twizz-gitops#20;
+  - migration `0004` applied;
+  - people seeded (nick, igor: admin; rohit.a);
+  - `NEBULA_SCOPES` unset (`log` mode).
+- **Phase 1, open:**
   - `lifecycle.ts` `trusted` still uses `NEBULA_OPERATORS`;
-  - `clusters.overview` still returns all three clusters;
-  - the Google OAuth client (`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` in `nebula/dashboard`, redirect `https://nebula.prv.twizz.com/api/auth/callback/google`);
-  - the deploy itself.
+  - `clusters.overview` still lists all three clusters;
+  - after a week of `scope.check` audit rows, set `NEBULA_SCOPES=enforce`.
 
 ## Phases and rollback
 
