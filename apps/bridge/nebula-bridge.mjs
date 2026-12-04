@@ -51,6 +51,9 @@ function forgetToken(bad) {
 
 // ── browser sign-in (authorization code + PKCE, loopback) ──────────────────────────────
 function openBrowser(url) {
+  // NEBULA_NO_BROWSER=1: never open a browser (wrong default browser/profile); the link is in the
+  // log and in the answer to the first Nebula call, to open in the right one
+  if (process.env.NEBULA_NO_BROWSER) return log(`open this link in your work browser to sign in to Nebula: ${url}`);
   const p = platform();
   const [cmd, args] = p === "darwin" ? ["open", [url]] : p === "win32" ? ["cmd", ["/c", "start", "", url]] : ["xdg-open", [url]];
   try {
