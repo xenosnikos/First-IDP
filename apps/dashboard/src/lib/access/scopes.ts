@@ -11,6 +11,7 @@ export const SCOPES = [
   "env:any",
   "capacity:staging",
   "capacity:production",
+  "code:read",
   "admin",
 ] as const;
 export type Scope = (typeof SCOPES)[number];
@@ -167,6 +168,12 @@ export const PROCEDURE_SCOPES: Record<string, Need> = {
     return t === "production" ? ["env:any", "capacity:production"] : t === "staging" ? ["env:any", "capacity:staging"] : ["env:any"];
   },
   "actions.setProdAtlasTier": ["env:any", "capacity:production"],
+
+  // code read access for diagnosis (always decided by scopes: no legacy equivalent)
+  "code.tree": ["code:read"],
+  "code.read": ["code:read"],
+  "code.search": ["code:read"],
+  "code.deployedCommit": ["code:read"],
 
   // people and scopes
   "access.list": ["admin"],

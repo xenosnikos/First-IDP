@@ -1,5 +1,6 @@
 import { router } from "../trpc";
 import { accessRouter } from "./access";
+import { codeRouter } from "./code";
 import { projectRouter } from "./project";
 import { environmentRouter } from "./environment";
 import { pipelineRouter } from "./pipeline";
@@ -33,6 +34,7 @@ export const appRouter = router({
   // §N9: what the Platform Lifecycle Orchestrator last reported (queries only; writes are in `actions`)
   lifecycle: lifecycleRouter,
   access: accessRouter,
+  code: codeRouter,
 });
 
 export type AppRouter = typeof appRouter;

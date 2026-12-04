@@ -110,11 +110,13 @@ export const MCP_SELF_SERVICE_WRITES = ["create_env_from_repo", "rebuild_env", "
 export const MCP_OPERATOR_WRITES = ["create_named_env", "clone_staging_db", "promote_release", "merge_promotion"] as const;
 /** Operator-only READS (other people's audited activity). */
 export const MCP_OPERATOR_READS = ["recent_changes", "sentinel_archive_search"] as const;
+/** People holding `code:read`: read the code next to its logs (twizz-app repos, secrets refused). */
+export const MCP_CODE_TOOLS = ["code_tree", "code_read", "code_search", "deployed_commit"] as const;
 /** Operators whose binding carries the matching capacity scope. */
 export const MCP_CAPACITY_WRITES = ["apply_live_capacity", "set_prod_atlas_tier"] as const;
 
 export const MCP_WRITE_TOOLS = [...MCP_SELF_SERVICE_WRITES, ...MCP_OPERATOR_WRITES, ...MCP_CAPACITY_WRITES] as const;
-export const MCP_TOOL_NAMES = [...MCP_READ_TOOLS, ...MCP_OPERATOR_READS, ...MCP_WRITE_TOOLS] as const;
+export const MCP_TOOL_NAMES = [...MCP_READ_TOOLS, ...MCP_OPERATOR_READS, ...MCP_CODE_TOOLS, ...MCP_WRITE_TOOLS] as const;
 export type McpToolName = (typeof MCP_TOOL_NAMES)[number];
 
 /** Live tiers a person may resize through MCP: operator AND capacity:<tier>. */
@@ -127,6 +129,7 @@ export function liveTiersFor(who: { operator: boolean; scopes: readonly string[]
 export function toolsFor(who: { operator: boolean; scopes: readonly string[] }): McpToolName[] {
   const out: McpToolName[] = [...MCP_READ_TOOLS, ...MCP_SELF_SERVICE_WRITES];
   if (who.operator) out.push(...MCP_OPERATOR_READS, ...MCP_OPERATOR_WRITES);
+  if (who.scopes.includes("code:read")) out.push(...MCP_CODE_TOOLS);
   if (liveTiersFor(who).length) out.push("apply_live_capacity");
   if (who.operator && who.scopes.includes("capacity:production")) out.push("set_prod_atlas_tier");
   return out;
@@ -254,6 +257,15 @@ export function registerNebulaTools(server: McpServer, d: NebulaMcpDeps): void {
   reg("list_repos", "twizz-app GitHub repos visible to you (name, default branch, language).", { q: z.string().max(100).optional().describe("substring filter"), limit: z.number().int().min(1).max(500).optional() }, RO, async (a) =>
     json(await c.project.listGithubRepos({ q: a.q, limit: a.limit ?? 100 })),
   );
+
+  // ── code (scope code:read) ───────────────────────────────────────────
+  reg("deployed_commit", "The git commit actually running for a service in production or staging (image → CodeBuild build → commit). Use it as the ref for code_read when diagnosing from logs.", { service: z.enum(["moly-backend"]), tier: z.enum(["production", "staging"]) }, RO, async (a) => json(await c.code.deployedCommit({ service: a.service, tier: a.tier })));
+
+  reg("code_tree", "List files of a twizz-app repo at a ref (branch, tag or commit), optionally under a folder. Secret-shaped files are never listed.", { repo, ref: z.string().max(120), path: z.string().max(400).optional() }, RO, async (a) => json(await c.code.tree({ repo: a.repo, ref: a.ref, path: a.path })));
+
+  reg("code_read", "Read a file of a twizz-app repo at a ref, with line numbers (at most 400 lines per call; use fromLine/toLine). Pair with deployed_commit to read the code that is running. Secret-shaped files are refused.", { repo, ref: z.string().max(120), path: z.string().min(1).max(400), fromLine: z.number().int().min(1).optional(), toLine: z.number().int().min(1).optional() }, RO, async (a) => json(await c.code.read({ repo: a.repo, ref: a.ref, path: a.path, fromLine: a.fromLine, toLine: a.toLine })));
+
+  reg("code_search", "Search a twizz-app repo's code (GitHub search, default branch only), e.g. for an error message from fetch_logs. Returns paths and matching fragments.", { repo, query: z.string().min(2).max(200), limit: z.number().int().min(1).max(50).optional() }, RO, async (a) => json(await c.code.search({ repo: a.repo, query: a.query, limit: a.limit })));
 
   reg("list_branches", "Branches of a twizz-app repo.", { repo, q: z.string().max(120).optional(), limit: z.number().int().min(1).max(500).optional() }, RO, async (a) =>
     json(await c.project.listBranches({ repo: a.repo, q: a.q, limit: a.limit ?? 100 })),

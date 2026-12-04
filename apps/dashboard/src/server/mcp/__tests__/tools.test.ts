@@ -29,7 +29,7 @@ async function connect(deps: Partial<NebulaMcpDeps> & { caller: AppCaller }) {
   registerNebulaTools(server, {
     login: "nick",
     operator: true,
-    scopes: ["capacity:production", "capacity:staging"],
+    scopes: ["capacity:production", "capacity:staging", "code:read"],
     notes: {},
     observer: {
       getPodLogs: vi.fn(async () => ({ status: "complete" as const, lines: [] })),
@@ -49,7 +49,7 @@ async function connect(deps: Partial<NebulaMcpDeps> & { caller: AppCaller }) {
 const textOf = (r: unknown) => ((r as { content: Array<{ text: string }> }).content[0]?.text ?? "");
 
 describe("nebula MCP surface", () => {
-  it("an operator with both capacity scopes gets exactly the pinned tool list", async () => {
+  it("an operator with both capacity scopes and code:read gets exactly the pinned tool list", async () => {
     const client = await connect({ caller: fakeCaller().caller });
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([...MCP_TOOL_NAMES].sort());
@@ -63,6 +63,9 @@ describe("nebula MCP surface", () => {
     expect(await names(true, [])).toEqual([...everyone, ...MCP_OPERATOR_READS, ...MCP_OPERATOR_WRITES].sort()); // operator without a scope: no capacity writes
     expect(toolsFor({ operator: true, scopes: ["capacity:staging"] })).toContain("apply_live_capacity");
     expect(toolsFor({ operator: true, scopes: ["capacity:staging"] })).not.toContain("set_prod_atlas_tier");
+    // code tools only with code:read, operator or not
+    expect(toolsFor({ operator: true, scopes: [] })).not.toContain("code_read");
+    expect(toolsFor({ operator: false, scopes: ["code:read"] })).toEqual(expect.arrayContaining(["code_tree", "code_read", "code_search", "deployed_commit"]));
   });
 
   it("live capacity: only the tiers the person is scoped for, only NAMED templates (no custom size)", async () => {

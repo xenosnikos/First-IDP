@@ -305,3 +305,15 @@ new aws.iam.RolePolicy("twizz-nebula-eso-policy", {
   }),
 });
 export const nebulaEsoRoleArn = nebulaEsoRole.arn;
+
+// ── Nebula code read access: which commit runs (owner's request 2026-12-04) ─────────────────
+// deployed_commit follows a service image's build-<id> tag to its CodeBuild build to read the
+// resolved commit. Read-only, the one project. ECR DescribeImages is already on the role.
+new aws.iam.RolePolicy("twizz-nebula-dashboard-codebuild-read", {
+  role: "twizz-nebula-dashboard",
+  name: "twizz-nebula-dashboard-codebuild-read",
+  policy: JSON.stringify({
+    Version: "2012-10-17",
+    Statement: [{ Sid: "DeployedCommit", Effect: "Allow", Action: ["codebuild:BatchGetBuilds"], Resource: `arn:aws:codebuild:${region}:${acct}:project/Moly-backend` }],
+  }),
+});

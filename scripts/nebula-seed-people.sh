@@ -11,7 +11,7 @@ FILE=${1:-$(dirname "$0")/nebula-people.json}; APPLY=${2:-}
 [ "$FILE" = "--apply" ] && { FILE=$(dirname "$0")/nebula-people.json; APPLY=--apply; }
 KUBE=(kubectl --kubeconfig "${KUBECONFIG_NONPROD:-$HOME/.kube/twizz-nonprod.yaml}" -n nebula)
 ACTOR=${SEED_ACTOR:-seed-script}
-SCOPES='["read:nonprod","read:staging","read:production","env:own","env:any","capacity:staging","capacity:production","admin"]'
+SCOPES='["read:nonprod","read:staging","read:production","env:own","env:any","capacity:staging","capacity:production","code:read","admin"]'
 
 # Validate strictly: these values are put into SQL, so only plain emails, logins and known scopes pass.
 jq -e --argjson known "$SCOPES" '
