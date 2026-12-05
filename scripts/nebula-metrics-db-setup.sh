@@ -16,8 +16,12 @@
 #      METRICS_MONGO_URI
 #   5. checks: nebula-metrics can read a view and is refused on the real `users` collection
 #
-# Needs: AWS profile twizz (for SM nebula/dashboard: the Atlas prod API key), network access to
-# the cluster (NetBird prod route or an allow-listed IP), node and twizz-idp's node_modules.
+# Needs: an Atlas API key of yours with Project Owner (or Project Database Access Admin) on the
+# prod project, typed at the hidden prompt or given as ATLAS_ADMIN_PUBLIC_KEY / ATLAS_ADMIN_PRIVATE_KEY.
+# Nebula's own prod key is deliberately not allowed to manage database users. Delete your key
+# after the run. Also: AWS profile twizz (project id + storing the URI), network access to the
+# cluster (NetBird prod route or an allow-listed IP), node and twizz-idp's node_modules.
+# Run it in a normal terminal (the prompt needs a keyboard).
 # No secret is printed. Safe to re-run: existing views, role and user are replaced or updated.
 # Usage: scripts/nebula-metrics-db-setup.sh [--apply]   (dry run lists what it would do)
 set -euo pipefail
@@ -31,8 +35,11 @@ if [ "${1:-}" != "--apply" ]; then
   echo "re-run with --apply"; exit 0
 fi
 
-J=$(aws secretsmanager get-secret-value --secret-id nebula/dashboard --query SecretString --output text)
-PUB=$(jq -r .ATLAS_PROD_PUBLIC_KEY <<<"$J"); PRIV=$(jq -r .ATLAS_PROD_PRIVATE_KEY <<<"$J"); PID=$(jq -r .ATLAS_PROD_PROJECT_ID <<<"$J"); unset J
+PID=$(aws secretsmanager get-secret-value --secret-id nebula/dashboard --query SecretString --output text | jq -r .ATLAS_PROD_PROJECT_ID)
+PUB=${ATLAS_ADMIN_PUBLIC_KEY:-}; PRIV=${ATLAS_ADMIN_PRIVATE_KEY:-}
+[ -n "$PUB" ] || read -r -p "Atlas admin API public key: " PUB
+[ -n "$PRIV" ] || { read -r -s -p "Atlas admin API private key (hidden): " PRIV; echo; }
+[ -n "$PUB" ] && [ -n "$PRIV" ] || { echo "need an Atlas admin API key"; exit 1; }
 A="https://cloud.mongodb.com/api/atlas/v2/groups/$PID"
 atlas() { curl -sS --digest -u "$PUB:$PRIV" -H 'Accept: application/vnd.atlas.2023-01-01+json' -H 'Content-Type: application/json' "$@"; }
 wait_applied() { for _ in $(seq 1 60); do [ "$(atlas "$A/clusters/$CLUSTER/status" | jq -r .changeStatus)" = APPLIED ] && return 0; sleep 5; done; echo "Atlas did not apply in 5 min"; exit 1; }
@@ -43,7 +50,8 @@ echo "1. temporary setup user"
 TMP_PW=$(openssl rand -hex 24)
 atlas -X DELETE "$A/databaseUsers/admin/nebula-setup-tmp" >/dev/null 2>&1 || true
 atlas -X POST "$A/databaseUsers" -d "$(jq -n --arg pw "$TMP_PW" --arg del "$(date -u -d '+20 hours' +%FT%TZ)" --arg db "$DB" --arg c "$CLUSTER" \
-  '{databaseName:"admin", username:"nebula-setup-tmp", password:$pw, deleteAfterDate:$del, roles:[{roleName:"dbAdmin",databaseName:$db},{roleName:"read",databaseName:$db}], scopes:[{name:$c,type:"CLUSTER"}], description:"temporary: create Nebula metrics views"}')" | jq -r '"   \(.username // .detail)"'
+  '{databaseName:"admin", username:"nebula-setup-tmp", password:$pw, deleteAfterDate:$del, roles:[{roleName:"dbAdmin",databaseName:$db},{roleName:"read",databaseName:$db}], scopes:[{name:$c,type:"CLUSTER"}], description:"temporary: create Nebula metrics views"}')" \
+  | jq -e -r '.username // error(.detail // "unknown Atlas error")' | sed 's/^/   created /' || { echo "   stopped: Atlas refused (is the key Project Owner on the prod project?)"; exit 1; }
 wait_applied
 
 echo "2. views"
