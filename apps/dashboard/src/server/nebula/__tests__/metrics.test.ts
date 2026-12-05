@@ -27,7 +27,7 @@ describe("metrics", () => {
     expect(periodOf({ from: "2026-11-01T00:00:00Z", to: "2026-12-01T00:00:00Z" }).bucket).toBe("day");
   });
   it("users summary shapes counts, never personal fields", async () => {
-    const db = fakeDb({ users: [[{ _id: { b: new Date("2026-11-01"), t: "fan" }, n: 5 }], [{ _id: "fan", n: 5 }], [{ _id: "FR", n: 4 }], [{ _id: "creator", n: 100 }, { _id: "fan", n: 900 }]] });
+    const db = fakeDb({ nebula_users_v: [[{ _id: { b: new Date("2026-11-01"), t: "fan" }, n: 5 }], [{ _id: "fan", n: 5 }], [{ _id: "FR", n: 4 }], [{ _id: "creator", n: 100 }, { _id: "fan", n: 900 }]] });
     const r = await usersSummary(db, periodOf({ from: "2026-11-01T00:00:00Z", to: "2026-12-01T00:00:00Z" }));
     expect(r.signupsByType).toEqual({ fan: 5 });
     expect(r.topCountries).toEqual([{ country: "FR", signups: 4 }]);
@@ -36,7 +36,7 @@ describe("metrics", () => {
   });
   it("earnings: totals, payout state and top creators by username only", async () => {
     const db = fakeDb({
-      earnings: [
+      nebula_earnings_v: [
         [{ _id: new Date("2026-11-01"), gross: 100.005, net: 80, siteCommission: 20, sponsorship: 0, n: 2 }],
         [{ _id: "subscription", gross: 100, net: 80, n: 2 }],
         [{ _id: { refund: false, validated: true, paid: true }, net: 50, n: 1 }, { _id: { refund: false, validated: false, paid: false }, net: 30, n: 1 }, { _id: { refund: true }, net: 10, n: 1 }],

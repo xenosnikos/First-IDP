@@ -40,15 +40,18 @@ export async function metricsDb(uri = process.env.METRICS_MONGO_URI, dbName = pr
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = Record<string, any>;
+/** Nebula reads read-only views that expose only the fields these queries use (created by
+ *  scripts/nebula-metrics-db-setup.sh); the database user can read nothing else. */
+export const VIEWS = { users: "nebula_users_v", earnings: "nebula_earnings_v", transactions: "nebula_transactions_v", subscriptions: "nebula_subscriptions_v" } as const;
 const agg = (db: Db, coll: string, pipeline: object[]): Promise<Row[]> => db.collection(coll).aggregate<Row>(pipeline, { maxTimeMS: QUERY_MS, allowDiskUse: false }).toArray();
 
 export async function usersSummary(db: Db, p: Period) {
   const range = { createdAt: { $gte: p.from, $lt: p.to } };
   const [series, byType, byCountry, totals] = await Promise.all([
-    agg(db, "users", [{ $match: range }, { $group: { _id: { b: bucketExpr("createdAt", p.bucket), t: "$type" }, n: { $sum: 1 } } }, { $sort: { "_id.b": 1 } }]),
-    agg(db, "users", [{ $match: range }, { $group: { _id: "$type", n: { $sum: 1 } } }, { $sort: { n: -1 } }]),
-    agg(db, "users", [{ $match: range }, { $group: { _id: { $ifNull: ["$country", "unknown"] }, n: { $sum: 1 } } }, { $sort: { n: -1 } }, { $limit: 15 }]),
-    agg(db, "users", [{ $match: { type: { $in: ["creator", "fan"] } } }, { $group: { _id: "$type", n: { $sum: 1 } } }]),
+    agg(db, VIEWS.users, [{ $match: range }, { $group: { _id: { b: bucketExpr("createdAt", p.bucket), t: "$type" }, n: { $sum: 1 } } }, { $sort: { "_id.b": 1 } }]),
+    agg(db, VIEWS.users, [{ $match: range }, { $group: { _id: "$type", n: { $sum: 1 } } }, { $sort: { n: -1 } }]),
+    agg(db, VIEWS.users, [{ $match: range }, { $group: { _id: { $ifNull: ["$country", "unknown"] }, n: { $sum: 1 } } }, { $sort: { n: -1 } }, { $limit: 15 }]),
+    agg(db, VIEWS.users, [{ $match: { type: { $in: ["creator", "fan"] } } }, { $group: { _id: "$type", n: { $sum: 1 } } }]),
   ]);
   return {
     period: { from: day(p.from), to: day(p.to), bucket: p.bucket },
@@ -63,15 +66,15 @@ export async function earningsSummary(db: Db, p: Period) {
   const range = { createdAt: { $gte: p.from, $lt: p.to } };
   const sums = { gross: { $sum: "$grossPrice" }, net: { $sum: "$netPrice" }, siteCommission: { $sum: "$siteCommission" }, sponsorship: { $sum: "$sponsorshipCommission" }, n: { $sum: 1 } };
   const [series, bySource, state, topCreators] = await Promise.all([
-    agg(db, "earnings", [{ $match: { ...range, isRefund: { $ne: true } } }, { $group: { _id: bucketExpr("createdAt", p.bucket), ...sums } }, { $sort: { _id: 1 } }]),
-    agg(db, "earnings", [{ $match: { ...range, isRefund: { $ne: true } } }, { $group: { _id: "$sourceType", ...sums } }, { $sort: { gross: -1 } }]),
-    agg(db, "earnings", [{ $match: range }, { $group: { _id: { refund: "$isRefund", validated: "$isValidate", paid: "$isPaid" }, net: { $sum: "$netPrice" }, n: { $sum: 1 } } }]),
-    agg(db, "earnings", [
+    agg(db, VIEWS.earnings, [{ $match: { ...range, isRefund: { $ne: true } } }, { $group: { _id: bucketExpr("createdAt", p.bucket), ...sums } }, { $sort: { _id: 1 } }]),
+    agg(db, VIEWS.earnings, [{ $match: { ...range, isRefund: { $ne: true } } }, { $group: { _id: "$sourceType", ...sums } }, { $sort: { gross: -1 } }]),
+    agg(db, VIEWS.earnings, [{ $match: range }, { $group: { _id: { refund: "$isRefund", validated: "$isValidate", paid: "$isPaid" }, net: { $sum: "$netPrice" }, n: { $sum: 1 } } }]),
+    agg(db, VIEWS.earnings, [
       { $match: { ...range, isRefund: { $ne: true } } },
       { $group: { _id: "$creatorId", net: { $sum: "$netPrice" }, gross: { $sum: "$grossPrice" }, n: { $sum: 1 } } },
       { $sort: { gross: -1 } },
       { $limit: 10 },
-      { $lookup: { from: "users", localField: "_id", foreignField: "_id", as: "u", pipeline: [{ $project: { _id: 0, username: 1 } }] } },
+      { $lookup: { from: VIEWS.users, localField: "_id", foreignField: "_id", as: "u", pipeline: [{ $project: { _id: 0, username: 1 } }] } },
     ]),
   ]);
   const pick = (f: (k: { refund?: boolean; validated?: boolean; paid?: boolean }) => boolean) =>
@@ -94,8 +97,8 @@ export async function earningsSummary(db: Db, p: Period) {
 export async function transactionsSummary(db: Db, p: Period) {
   const range = { createdAt: { $gte: p.from, $lt: p.to } };
   const [byType, series] = await Promise.all([
-    agg(db, "transactions", [{ $match: range }, { $group: { _id: { type: "$type", status: "$status" }, amount: { $sum: "$totalPrice" }, n: { $sum: 1 } } }, { $sort: { amount: -1 } }]),
-    agg(db, "transactions", [{ $match: { ...range, status: "success" } }, { $group: { _id: bucketExpr("createdAt", p.bucket), amount: { $sum: "$totalPrice" }, n: { $sum: 1 } } }, { $sort: { _id: 1 } }]),
+    agg(db, VIEWS.transactions, [{ $match: range }, { $group: { _id: { type: "$type", status: "$status" }, amount: { $sum: "$totalPrice" }, n: { $sum: 1 } } }, { $sort: { amount: -1 } }]),
+    agg(db, VIEWS.transactions, [{ $match: { ...range, status: "success" } }, { $group: { _id: bucketExpr("createdAt", p.bucket), amount: { $sum: "$totalPrice" }, n: { $sum: 1 } } }, { $sort: { _id: 1 } }]),
   ]);
   const rows = byType.map((r) => ({ type: String((r._id as { type?: string }).type ?? "unknown"), status: String((r._id as { status?: string }).status ?? "unknown"), amount: money(r.amount), count: r.n }));
   const success = rows.filter((r) => r.status === "success");
@@ -109,10 +112,10 @@ export async function transactionsSummary(db: Db, p: Period) {
 
 export async function subscriptionsSummary(db: Db, p: Period, now = new Date()) {
   const [active, started, ended, byType] = await Promise.all([
-    db.collection("subscriptions").countDocuments({ expiredAt: { $gte: now } }, { maxTimeMS: QUERY_MS }),
-    agg(db, "subscriptions", [{ $match: { createdAt: { $gte: p.from, $lt: p.to } } }, { $group: { _id: bucketExpr("createdAt", p.bucket), n: { $sum: 1 } } }, { $sort: { _id: 1 } }]),
-    agg(db, "subscriptions", [{ $match: { expiredAt: { $gte: p.from, $lt: p.to < now ? p.to : now } } }, { $group: { _id: bucketExpr("expiredAt", p.bucket), n: { $sum: 1 } } }, { $sort: { _id: 1 } }]),
-    agg(db, "subscriptions", [{ $match: { expiredAt: { $gte: now } } }, { $group: { _id: "$subscriptionType", n: { $sum: 1 } } }, { $sort: { n: -1 } }]),
+    db.collection(VIEWS.subscriptions).countDocuments({ expiredAt: { $gte: now } }, { maxTimeMS: QUERY_MS }),
+    agg(db, VIEWS.subscriptions, [{ $match: { createdAt: { $gte: p.from, $lt: p.to } } }, { $group: { _id: bucketExpr("createdAt", p.bucket), n: { $sum: 1 } } }, { $sort: { _id: 1 } }]),
+    agg(db, VIEWS.subscriptions, [{ $match: { expiredAt: { $gte: p.from, $lt: p.to < now ? p.to : now } } }, { $group: { _id: bucketExpr("expiredAt", p.bucket), n: { $sum: 1 } } }, { $sort: { _id: 1 } }]),
+    agg(db, VIEWS.subscriptions, [{ $match: { expiredAt: { $gte: now } } }, { $group: { _id: "$subscriptionType", n: { $sum: 1 } } }, { $sort: { n: -1 } }]),
   ]);
   return {
     period: { from: day(p.from), to: day(p.to), bucket: p.bucket },
