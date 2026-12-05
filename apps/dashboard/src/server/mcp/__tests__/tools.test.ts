@@ -29,7 +29,7 @@ async function connect(deps: Partial<NebulaMcpDeps> & { caller: AppCaller }) {
   registerNebulaTools(server, {
     login: "nick",
     operator: true,
-    scopes: ["capacity:production", "capacity:staging", "code:read"],
+    scopes: ["capacity:production", "capacity:staging", "code:read", "metrics:read"],
     notes: {},
     observer: {
       getPodLogs: vi.fn(async () => ({ status: "complete" as const, lines: [] })),

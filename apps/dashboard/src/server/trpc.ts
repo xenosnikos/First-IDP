@@ -44,7 +44,7 @@ export const protectedProcedure = t.procedure.use(async ({ ctx, next, path, getR
   let decision: AccessDecision;
   if (need === null) {
     decision = { allowed: mode !== "enforce", mode, reason: `no scope declared for ${path}` };
-  } else if (need.includes("admin") || need.includes("code:read")) {
+  } else if (need.includes("admin") || need.includes("code:read") || need.includes("metrics:read")) {
     // new capabilities with no legacy equivalent: scopes decide even in log mode
     decision = decide(person, need, false, "enforce");
   } else {

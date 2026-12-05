@@ -17,7 +17,7 @@
 export type FetchLike = (url: string, init?: { headers?: Record<string, string>; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
 
 /** Extra, per-person grants on top of Nebula's own RBAC (operator etc.). Only these exist. */
-export const MCP_SCOPES = ["capacity:production", "capacity:staging", "code:read"] as const;
+export const MCP_SCOPES = ["capacity:production", "capacity:staging", "code:read", "metrics:read"] as const;
 export type McpScope = (typeof MCP_SCOPES)[number];
 
 export type McpBinding = { google: string; aws: string; scopes: McpScope[] };

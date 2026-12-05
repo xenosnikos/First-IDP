@@ -1,5 +1,5 @@
 {
-  "_comment": "Nebula people (docs/NEBULA-SSO-PLAN.md \u00a73). Applied by scripts/nebula-seed-people.sh, which is the only way to change production scopes until Phase 3. Decided by the owner 2026-12-04: these three with their current permissions; Igor is the second admin. 2026-12-04: code:read for all three (owner).",
+  "_comment": "Nebula people (docs/NEBULA-SSO-PLAN.md \u00a73). Applied by scripts/nebula-seed-people.sh, which is the only way to change production scopes until Phase 3. Decided by the owner 2026-12-04: these three with their current permissions; Igor is the second admin. 2026-12-04: code:read for all three (owner). 2026-12-05: metrics:read for nick and igor (Rohit pending owner's answer).",
   "people": [
     {
       "googleEmail": "nick@twizz.com",
@@ -13,6 +13,7 @@
         "capacity:staging",
         "capacity:production",
         "code:read",
+        "metrics:read",
         "admin"
       ]
     },
@@ -28,6 +29,7 @@
         "capacity:staging",
         "capacity:production",
         "code:read",
+        "metrics:read",
         "admin"
       ]
     },

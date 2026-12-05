@@ -1,6 +1,7 @@
 import { router } from "../trpc";
 import { accessRouter } from "./access";
 import { codeRouter } from "./code";
+import { metricsRouter } from "./metrics";
 import { projectRouter } from "./project";
 import { environmentRouter } from "./environment";
 import { pipelineRouter } from "./pipeline";
@@ -35,6 +36,7 @@ export const appRouter = router({
   lifecycle: lifecycleRouter,
   access: accessRouter,
   code: codeRouter,
+  metrics: metricsRouter,
 });
 
 export type AppRouter = typeof appRouter;

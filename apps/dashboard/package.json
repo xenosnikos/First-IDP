@@ -29,6 +29,7 @@
     "@twizz-idp/db": "workspace:*",
     "@twizz-idp/observer": "workspace:*",
     "@twizz-idp/shared": "workspace:*",
+    "mongodb": "^6.12.0",
     "next": "^15.1.0",
     "next-auth": "5.0.0-beta.30",
     "react": "^19.0.0",

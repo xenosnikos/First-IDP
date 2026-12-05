@@ -12,6 +12,7 @@ export const SCOPES = [
   "capacity:staging",
   "capacity:production",
   "code:read",
+  "metrics:read",
   "admin",
 ] as const;
 export type Scope = (typeof SCOPES)[number];
@@ -174,6 +175,15 @@ export const PROCEDURE_SCOPES: Record<string, Need> = {
   "code.read": ["code:read"],
   "code.search": ["code:read"],
   "code.deployedCommit": ["code:read"],
+
+  // business metrics (MongoDB) and product analytics (PostHog), totals only
+  "metrics.users": ["metrics:read"],
+  "metrics.earnings": ["metrics:read"],
+  "metrics.transactions": ["metrics:read"],
+  "metrics.subscriptions": ["metrics:read"],
+  "metrics.productOverview": ["metrics:read"],
+  "metrics.productTrend": ["metrics:read"],
+  "metrics.productEvents": ["metrics:read"],
 
   // people and scopes
   "access.list": ["admin"],
