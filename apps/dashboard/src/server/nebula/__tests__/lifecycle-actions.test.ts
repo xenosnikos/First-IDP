@@ -497,7 +497,8 @@ describe("the whole path: bundle → preview → smoke → staging → sign-off"
     expect(github.comments[1].body).toContain(`Signed off in Nebula by igor for bundle ${KEY.slice(0, 12)}; preview + smoke evidence:`);
     expect(github.comments[1].body).toContain("- Staging smoke: PASS, 1 check");
     // the sign-off IS the gate's audit row, read back by the state machine
-    expect(db.audits.slice(before)).toEqual([expect.objectContaining({ actor: "igor", action: "nebula.lifecycle_signoff", allowed: true, detail: expect.objectContaining({ result: expect.any(String) }) })]);
+    // scope.check rows (the NEBULA_SCOPES=log comparison, server/trpc.ts) are a separate signal
+    expect(db.audits.slice(before).filter((a) => a.action !== "scope.check")).toEqual([expect.objectContaining({ actor: "igor", action: "nebula.lifecycle_signoff", allowed: true, detail: expect.objectContaining({ result: expect.any(String) }) })]);
     expect(fieldsOf(db.audits.at(-1)!)).toMatchObject({ bundleKey: KEY, scope: "stg", prs: "2", evidenceHash: expect.stringMatching(/^[0-9a-f]{64}$/) });
     const after = await lifecyclePreviewState(prisma, { fresh: true });
     expect(after.view).toMatchObject({ state: "signed-off", signoff: { by: "igor" } });

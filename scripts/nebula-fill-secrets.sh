@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fill the Nebula runtime config that was missing (audit 2026-11-05) into SM
-# preview/nebula (ExternalSecret nebula-env extracts every key):
+# nebula/dashboard (ExternalSecret nebula-env extracts every key):
 #   SENTINEL_STAGING_API_KEY   READ key of the staging twizz-sentinel (from SM staging/twizz-sentinel)
 #   NEBULA_STAGING_API_URL     https://apistg.twizz.com — lets frontend previews attach to the staging API
 #   VERCEL_TOKEN/VERCEL_TEAM_ID from apps/dashboard/.env.local (verified against the Vercel API first)
@@ -14,7 +14,7 @@ set -euo pipefail
 umask 077
 
 REGION=eu-west-1
-DST=preview/nebula
+DST=nebula/dashboard
 ENV_FILE="$(dirname "$0")/../apps/dashboard/.env.local"
 STAGING_API_URL=${NEBULA_STAGING_API_URL:-https://apistg.twizz.com}
 

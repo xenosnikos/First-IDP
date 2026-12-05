@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Bind a person's three identities for the Nebula MCP (docs/NEBULA.md §N7.1):
-# NEBULA_MCP_IDENTITIES in SM preview/nebula = {"<github login>": {"google": …, "aws": …}}.
+# NEBULA_MCP_IDENTITIES in SM nebula/dashboard = {"<github login>": {"google": …, "aws": …}}.
 # A binding IS the MCP access list: no binding, no MCP (operators included).
 #
 #   AWS_PROFILE=twizz bash scripts/nebula-mcp-bind.sh <github-login> <google-email> <aws-iam-user-name> [scopes]
@@ -17,7 +17,7 @@ set -euo pipefail
 umask 077
 
 REGION=eu-west-1
-SECRET=preview/nebula
+SECRET=nebula/dashboard
 ACCOUNT=848281935985
 LOGIN=$(echo "${1:?usage: nebula-mcp-bind.sh <github-login> <google-email> <aws-iam-user> | --remove}" | tr '[:upper:]' '[:lower:]')
 T=$(mktemp)

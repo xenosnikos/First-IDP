@@ -13,6 +13,7 @@
   "dependencies": {
     "@auth/core": "^0.37.0",
     "@aws-sdk/client-cloudwatch-logs": "^3.1026.0",
+    "@aws-sdk/client-codebuild": "^3.700.0",
     "@aws-sdk/client-ecr": "^3.700.0",
     "@aws-sdk/client-eks": "^3.1026.0",
     "@aws-sdk/client-secrets-manager": "^3.700.0",
@@ -28,6 +29,7 @@
     "@twizz-idp/db": "workspace:*",
     "@twizz-idp/observer": "workspace:*",
     "@twizz-idp/shared": "workspace:*",
+    "mongodb": "^6.12.0",
     "next": "^15.1.0",
     "next-auth": "5.0.0-beta.30",
     "react": "^19.0.0",

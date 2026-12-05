@@ -3,7 +3,7 @@
 #
 # Sign-in passes three gates: NetBird VPN (`staff` group), the global Google
 # SSO gate (any twizz.com account), then Nebula's own allowlist of GitHub logins
-# (ALLOWED_GITHUB_LOGINS in SM preview/nebula, consumed by the dashboard pod).
+# (ALLOWED_GITHUB_LOGINS in SM nebula/dashboard, consumed by the dashboard pod).
 # This script edits only the last one. Add --operator to also grant write
 # actions (NEBULA_OPERATORS; keep that list short).
 #
@@ -19,7 +19,7 @@ LOGIN=$(echo "${1:?usage: nebula-allow-login.sh <github-login> [--operator]}" | 
 OPERATOR=false
 [ "${2:-}" = "--operator" ] && OPERATOR=true
 REGION=eu-west-1
-SECRET=preview/nebula
+SECRET=nebula/dashboard
 
 T=$(mktemp)
 trap 'rm -f "$T"' EXIT

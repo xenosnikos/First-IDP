@@ -129,6 +129,20 @@ export class GitHubService {
     return { entries, truncated: !!data.truncated || entries.length >= max };
   }
 
+  /** GitHub code search inside one repo (default branch only: GitHub indexes no other).
+   * Paths plus the matching fragments. */
+  async searchCode(owner: string, repo: string, query: string, limit = 20): Promise<Array<{ path: string; fragments: string[] }>> {
+    const { data } = await this.octokit.request("GET /search/code", {
+      q: `${query} repo:${owner}/${repo}`,
+      per_page: Math.min(Math.max(limit, 1), 50),
+      headers: { accept: "application/vnd.github.text-match+json" },
+    });
+    return (data.items as Array<{ path: string; text_matches?: Array<{ fragment?: string }> }>).map((i) => ({
+      path: i.path,
+      fragments: (i.text_matches ?? []).map((m) => (m.fragment ?? "").slice(0, 400)).filter(Boolean).slice(0, 3),
+    }));
+  }
+
   /** File text at a ref, or null when absent / not a file / over the cap. */
   async getFileContent(owner: string, repo: string, path: string, ref: string): Promise<string | null> {
     try {

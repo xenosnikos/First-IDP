@@ -1,11 +1,11 @@
 import { z } from "zod";
+import { operatorFor } from "../access";
 import { TRPCError } from "@trpc/server";
 import { AtlasSize, CAPACITY_TIERS, EstimateInput, EstimateLiveInput, TierSize, type CapacityTier, type LiveTierSize } from "@twizz-idp/shared";
 import { BASELINE_TEMPLATE, LIVE_TARGETS, PROD_ATLAS, assessLive, caseSizing, recommendTemplate, verifyLive, describeLiveOp, estimateLive, planProdAtlas, estimateTier, exportPlan, hashSize, isLiveTier, listCapacityPrs, liveAsSize, nearestPreset, planCapacity, planLive, type LiveTier } from "@twizz-idp/actions";
 import { capacityCases, trafficPeaks, trafficWindow } from "../nebula/traffic";
 import { monitorSnapshot } from "../nebula/monitor";
 import { watchVerdict } from "../nebula/watch-model";
-import { isOperator } from "@/lib/nebula/operators";
 import type { ImageInfo } from "@twizz-idp/actions";
 
 const imageCache = new Map<string, { at: number; v: ImageInfo[] }>();
@@ -330,7 +330,7 @@ export const capacityRouter = router({
     .query(async ({ ctx, input }) => {
       // other people's audited activity: operators only (Codex review)
       const login = (ctx.session as { login?: string } | null)?.login;
-      if (!isOperator(login)) {
+      if (!(await operatorFor(ctx.prisma, ctx.session))) {
         await ctx.prisma.auditLog.create({ data: { actor: login ?? "unknown", action: "nebula.recent_changes", allowed: false, detail: { reason: "not a Nebula operator" } } }).catch(() => {});
         throw new TRPCError({ code: "FORBIDDEN", message: "recent changes (who did what) are for Nebula operators" });
       }

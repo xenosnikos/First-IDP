@@ -13,8 +13,16 @@ generator client {
 
 model User {
   id          String     @id @default(cuid())
-  githubLogin String     @unique
+  // GitHub login: optional since Google sign-in (docs/NEBULA-SSO-PLAN.md §3); every
+  // seeded person keeps one, which env ownership and the legacy checks still use.
+  githubLogin String?    @unique
   githubId    String?    @unique
+  // The identity (twizz.com Google account). Nullable until the seed backfills every
+  // row; a later migration makes it required.
+  googleEmail String?    @unique
+  // Per-person scopes (lib/access/scopes.ts SCOPES), edited on the Access page.
+  scopes      String[]   @default([])
+  disabled    Boolean    @default(false)
   name        String?
   email       String?
   avatarUrl   String?
@@ -22,6 +30,7 @@ model User {
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
   auditLogs   AuditLog[]
+  mcpTokens   McpToken[]
 }
 
 // Append-only. One row per write action (dashboard mutation or MCP write tool),
@@ -38,6 +47,36 @@ model AuditLog {
   createdAt DateTime @default(now())
 
   @@index([actor, createdAt])
+}
+
+// Nebula MCP sign-in (docs/NEBULA-SSO-PLAN.md §2, Phase 2). The local bridge gets a code
+// through /api/oauth/authorize (Google SSO in the browser) and swaps it at /api/oauth/token
+// for a 12 h bearer token. Only SHA-256 hashes are stored; codes are single-use, 2 min.
+model OAuthCode {
+  codeHash      String    @id
+  userId        String
+  clientId      String
+  redirectUri   String
+  codeChallenge String
+  expiresAt     DateTime
+  usedAt        DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([expiresAt])
+}
+
+model McpToken {
+  id         String    @id @default(cuid())
+  tokenHash  String    @unique
+  userId     String
+  user       User      @relation(fields: [userId], references: [id])
+  clientId   String
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
 }
 
 // Two-step confirm nonces for gated write actions (@twizz-idp/actions
