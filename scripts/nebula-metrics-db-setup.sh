@@ -36,12 +36,24 @@ if [ "${1:-}" != "--apply" ]; then
 fi
 
 PID=$(aws secretsmanager get-secret-value --secret-id nebula/dashboard --query SecretString --output text | jq -r .ATLAS_PROD_PROJECT_ID)
+# Either a service account (client ID mdb_sa_id_… + secret: OAuth client credentials) or a
+# legacy API key (public + private key: HTTP digest). Same prompt for both.
 PUB=${ATLAS_ADMIN_PUBLIC_KEY:-}; PRIV=${ATLAS_ADMIN_PRIVATE_KEY:-}
-[ -n "$PUB" ] || read -r -p "Atlas admin API public key: " PUB
-[ -n "$PRIV" ] || { read -r -s -p "Atlas admin API private key (hidden): " PRIV; echo; }
-[ -n "$PUB" ] && [ -n "$PRIV" ] || { echo "need an Atlas admin API key"; exit 1; }
+[ -n "$PUB" ] || read -r -p "Atlas service account client ID (or legacy public key): " PUB
+[ -n "$PRIV" ] || { read -r -s -p "Atlas client secret (or legacy private key), hidden: " PRIV; echo; }
+[ -n "$PUB" ] && [ -n "$PRIV" ] || { echo "need an Atlas admin credential"; exit 1; }
+BEARER=""
+if [[ "$PUB" == mdb_sa_id_* ]]; then
+  BEARER=$(curl -sS -u "$PUB:$PRIV" -H 'Accept: application/json' -H 'Content-Type: application/x-www-form-urlencoded' \
+    -X POST https://cloud.mongodb.com/api/oauth/token -d 'grant_type=client_credentials' | jq -r '.access_token // empty')
+  [ -n "$BEARER" ] || { echo "Atlas refused the service account credentials (check the secret, and the account's IP access list)"; exit 1; }
+  echo "signed in with the service account (token valid 1 h)"
+fi
 A="https://cloud.mongodb.com/api/atlas/v2/groups/$PID"
-atlas() { curl -sS --digest -u "$PUB:$PRIV" -H 'Accept: application/vnd.atlas.2023-01-01+json' -H 'Content-Type: application/json' "$@"; }
+atlas() {
+  if [ -n "$BEARER" ]; then curl -sS -H "Authorization: Bearer $BEARER" -H 'Accept: application/vnd.atlas.2023-01-01+json' -H 'Content-Type: application/json' "$@"
+  else curl -sS --digest -u "$PUB:$PRIV" -H 'Accept: application/vnd.atlas.2023-01-01+json' -H 'Content-Type: application/json' "$@"; fi
+}
 wait_applied() { for _ in $(seq 1 60); do [ "$(atlas "$A/clusters/$CLUSTER/status" | jq -r .changeStatus)" = APPLIED ] && return 0; sleep 5; done; echo "Atlas did not apply in 5 min"; exit 1; }
 cleanup() { atlas -X DELETE "$A/databaseUsers/admin/nebula-setup-tmp" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
@@ -114,5 +126,5 @@ const { MongoClient } = require("./apps/dashboard/node_modules/mongodb");
   catch (e) { console.log("   raw users collection refused (as intended)"); }
   await c.close();
 })().catch((e) => { console.error("   FAILED:", e.message); process.exit(1); });'
-unset URI PW PUB PRIV
+unset URI PW PUB PRIV BEARER
 echo "done"
