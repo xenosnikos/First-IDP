@@ -8,7 +8,7 @@
 #        nebula_users_v          _id, type, country, createdAt, username
 #        nebula_earnings_v       creatorId, sourceType, grossPrice, netPrice, siteCommission,
 #                                sponsorshipCommission, isPaid, isValidate, isRefund, createdAt
-#        nebula_transactions_v   type, status, totalPrice, createdAt   (on purchaseditems)
+#        nebula_transactions_v   type, status, totalPrice, paymentGateway, createdAt   (on paymenttransactions)
 #        nebula_subscriptions_v  subscriptionType, status, createdAt, expiredAt   (on usersubscriptions)
 #   3. the temporary user is deleted
 #   4. custom role nebula-metrics-read (find on those four views only) and user nebula-metrics
@@ -69,12 +69,12 @@ wait_applied
 echo "2. views"
 TMP_PW="$TMP_PW" HOST="$HOST" DB="$DB" node -e '
 const { MongoClient } = require("./apps/dashboard/node_modules/mongodb");
-// source collection: the first that exists (Mongoose names collections from the model: PurchasedItem
-// -> purchaseditems, UserSubscription -> usersubscriptions)
+// source collection: the first that exists (Mongoose names collections from the model: PaymentTransaction
+// -> paymenttransactions (purchaseditems is an empty legacy collection), UserSubscription -> usersubscriptions)
 const views = {
   nebula_users_v: [["users"], { _id: 1, type: 1, country: 1, createdAt: 1, username: 1 }],
   nebula_earnings_v: [["earnings"], { _id: 0, creatorId: 1, sourceType: 1, grossPrice: 1, netPrice: 1, siteCommission: 1, sponsorshipCommission: 1, isPaid: 1, isValidate: 1, isRefund: 1, createdAt: 1 }],
-  nebula_transactions_v: [["purchaseditems", "transactions"], { _id: 0, type: 1, status: 1, totalPrice: 1, createdAt: 1 }],
+  nebula_transactions_v: [["paymenttransactions"], { _id: 0, type: 1, status: 1, totalPrice: 1, paymentGateway: 1, createdAt: 1 }],
   nebula_subscriptions_v: [["usersubscriptions", "subscriptions"], { _id: 0, subscriptionType: 1, status: 1, createdAt: 1, expiredAt: 1 }],
 };
 (async () => {

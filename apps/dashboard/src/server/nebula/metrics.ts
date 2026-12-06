@@ -96,9 +96,10 @@ export async function earningsSummary(db: Db, p: Period) {
 
 export async function transactionsSummary(db: Db, p: Period) {
   const range = { createdAt: { $gte: p.from, $lt: p.to } };
-  const [byType, series] = await Promise.all([
+  const [byType, series, byGateway] = await Promise.all([
     agg(db, VIEWS.transactions, [{ $match: range }, { $group: { _id: { type: "$type", status: "$status" }, amount: { $sum: "$totalPrice" }, n: { $sum: 1 } } }, { $sort: { amount: -1 } }]),
     agg(db, VIEWS.transactions, [{ $match: { ...range, status: "success" } }, { $group: { _id: bucketExpr("createdAt", p.bucket), amount: { $sum: "$totalPrice" }, n: { $sum: 1 } } }, { $sort: { _id: 1 } }]),
+    agg(db, VIEWS.transactions, [{ $match: { ...range, status: "success" } }, { $group: { _id: "$paymentGateway", amount: { $sum: "$totalPrice" }, n: { $sum: 1 } } }, { $sort: { amount: -1 } }]),
   ]);
   const rows = byType.map((r) => ({ type: String((r._id as { type?: string }).type ?? "unknown"), status: String((r._id as { status?: string }).status ?? "unknown"), amount: money(r.amount), count: r.n }));
   const success = rows.filter((r) => r.status === "success");
@@ -106,6 +107,7 @@ export async function transactionsSummary(db: Db, p: Period) {
     period: { from: day(p.from), to: day(p.to), bucket: p.bucket },
     successTotal: { amount: money(success.reduce((a, r) => a + r.amount, 0)), count: success.reduce((a, r) => a + Number(r.count), 0) },
     byTypeAndStatus: rows,
+    successByGateway: byGateway.map((r) => ({ gateway: String(r._id ?? "unknown"), amount: money(r.amount), count: r.n })),
     series: series.map((r) => ({ at: day(r._id), amount: money(r.amount), count: r.n })),
   };
 }
