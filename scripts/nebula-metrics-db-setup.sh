@@ -8,8 +8,8 @@
 #        nebula_users_v          _id, type, country, createdAt, username
 #        nebula_earnings_v       creatorId, sourceType, grossPrice, netPrice, siteCommission,
 #                                sponsorshipCommission, isPaid, isValidate, isRefund, createdAt
-#        nebula_transactions_v   type, status, totalPrice, createdAt
-#        nebula_subscriptions_v  subscriptionType, status, createdAt, expiredAt
+#        nebula_transactions_v   type, status, totalPrice, createdAt   (on purchaseditems)
+#        nebula_subscriptions_v  subscriptionType, status, createdAt, expiredAt   (on usersubscriptions)
 #   3. the temporary user is deleted
 #   4. custom role nebula-metrics-read (find on those four views only) and user nebula-metrics
 #      (that role, cluster Moly-Prod only); its URI goes into SM nebula/dashboard as
@@ -69,19 +69,22 @@ wait_applied
 echo "2. views"
 TMP_PW="$TMP_PW" HOST="$HOST" DB="$DB" node -e '
 const { MongoClient } = require("./apps/dashboard/node_modules/mongodb");
+// source collection: the first that exists (Mongoose names collections from the model: PurchasedItem
+// -> purchaseditems, UserSubscription -> usersubscriptions)
 const views = {
-  nebula_users_v: ["users", { _id: 1, type: 1, country: 1, createdAt: 1, username: 1 }],
-  nebula_earnings_v: ["earnings", { _id: 0, creatorId: 1, sourceType: 1, grossPrice: 1, netPrice: 1, siteCommission: 1, sponsorshipCommission: 1, isPaid: 1, isValidate: 1, isRefund: 1, createdAt: 1 }],
-  nebula_transactions_v: ["transactions", { _id: 0, type: 1, status: 1, totalPrice: 1, createdAt: 1 }],
-  nebula_subscriptions_v: ["subscriptions", { _id: 0, subscriptionType: 1, status: 1, createdAt: 1, expiredAt: 1 }],
+  nebula_users_v: [["users"], { _id: 1, type: 1, country: 1, createdAt: 1, username: 1 }],
+  nebula_earnings_v: [["earnings"], { _id: 0, creatorId: 1, sourceType: 1, grossPrice: 1, netPrice: 1, siteCommission: 1, sponsorshipCommission: 1, isPaid: 1, isValidate: 1, isRefund: 1, createdAt: 1 }],
+  nebula_transactions_v: [["purchaseditems", "transactions"], { _id: 0, type: 1, status: 1, totalPrice: 1, createdAt: 1 }],
+  nebula_subscriptions_v: [["usersubscriptions", "subscriptions"], { _id: 0, subscriptionType: 1, status: 1, createdAt: 1, expiredAt: 1 }],
 };
 (async () => {
   const c = new MongoClient(`mongodb+srv://nebula-setup-tmp:${encodeURIComponent(process.env.TMP_PW)}@${process.env.HOST}/?authSource=admin`, { serverSelectionTimeoutMS: 20000 });
   await c.connect();
   const db = c.db(process.env.DB);
   const existing = new Set((await db.listCollections({}, { nameOnly: true }).toArray()).map((x) => x.name));
-  for (const src of ["users", "earnings", "transactions", "subscriptions"]) if (!existing.has(src)) throw new Error(`no collection ${src} in ${process.env.DB}`);
-  for (const [name, [src, project]] of Object.entries(views)) {
+  for (const [name, [candidates, project]] of Object.entries(views)) {
+    const src = candidates.find((c) => existing.has(c));
+    if (!src) throw new Error(`none of ${candidates.join(", ")} exists in ${process.env.DB}`);
     if (existing.has(name)) await db.collection(name).drop();
     await db.createCollection(name, { viewOn: src, pipeline: [{ $project: project }] });
     console.log(`   ${name} on ${src}`);
