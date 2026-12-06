@@ -29,11 +29,28 @@ const money = (n: unknown) => Math.round(Number(n ?? 0) * 100) / 100;
 
 // ── MongoDB ────────────────────────────────────────────────────────────────────────────
 let client: MongoClient | null = null;
+let clientUri: string | undefined;
 export async function metricsDb(uri = process.env.METRICS_MONGO_URI, dbName = process.env.METRICS_MONGO_DB || "moly"): Promise<Db> {
   if (!uri) throw new Error("business metrics are not configured on this Nebula (METRICS_MONGO_URI)");
+  // A new URI (password rotated) or a failed connect starts over: a client that failed to log in
+  // stays closed ("Topology is closed") and must never be reused.
+  if (client && clientUri !== uri) {
+    await client.close().catch(() => {});
+    client = null;
+  }
   if (!client) {
-    client = new MongoClient(uri, { readPreference: "secondaryPreferred", maxPoolSize: 4, serverSelectionTimeoutMS: 10_000, appName: "nebula-metrics" });
-    await client.connect();
+    const c = new MongoClient(uri, { readPreference: "secondaryPreferred", maxPoolSize: 4, serverSelectionTimeoutMS: 10_000, appName: "nebula-metrics" });
+    try {
+      await c.connect();
+    } catch (e) {
+      await c.close().catch(() => {});
+      throw e;
+    }
+    c.on("topologyClosed", () => {
+      if (client === c) client = null;
+    });
+    client = c;
+    clientUri = uri;
   }
   return client.db(dbName);
 }
