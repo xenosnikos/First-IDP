@@ -22,9 +22,4 @@ export const secretRouter = router({
       return { tier: input.tier, secrets: withKeys };
     }),
 
-  listKeys: protectedProcedure
-    .input(z.object({ secretName: z.string() }))
-    .query(async ({ input }) => {
-      return awsService.getSecretKeys(input.secretName);
-    }),
 });

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { isOperator } from "@/lib/nebula/operators";
+import { operatorFor } from "@/server/access";
+import { prisma } from "@twizz-idp/db";
 import { ReleaseTrain } from "@/components/releases/release-train";
 
 export const metadata: Metadata = { title: "Release train" };
@@ -14,5 +15,5 @@ export default async function ReleasesPage() {
   const session = await auth();
   if (!session?.user) redirect("/");
   const login = (session as { login?: string }).login ?? "";
-  return <ReleaseTrain operator={isOperator(login)} login={login} />;
+  return <ReleaseTrain operator={await operatorFor(prisma, session)} login={login} />;
 }

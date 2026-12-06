@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { operatorFor } from "../access";
 import { TRPCError } from "@trpc/server";
 import {
   SERVICES,
@@ -81,7 +82,6 @@ import {
 import { AtlasSize, ENV_KEY_RE, EstimateLiveInput, LIFECYCLE_BUNDLE_KEY_RE, LIFECYCLE_SMOKE_SCOPES, SECRET_SHAPE_RE, TierSize } from "@twizz-idp/shared";
 import type { PrismaClient } from "@twizz-idp/db";
 import { router, protectedProcedure } from "../trpc";
-import { isOperator } from "@/lib/nebula/operators";
 import { argoWord, ttlWord } from "@/lib/nebula/status";
 import { gateFor, namedEnvDeps, octokit } from "../nebula/deps";
 import { STAGING_LABEL, argoStatusFor, readArgoApplications } from "../nebula/argo";
@@ -113,9 +113,9 @@ async function auditDenial(prisma: PrismaClient, login: string, tool: string, re
 
 const operatorProcedure = protectedProcedure.use(async ({ ctx, next, path }) => {
   const login = loginOf(ctx.session);
-  if (!isOperator(login)) {
-    await auditDenial(ctx.prisma, login, path.split(".").pop()!, "not a Nebula operator (NEBULA_OPERATORS)");
-    throw new TRPCError({ code: "FORBIDDEN", message: "READ-ONLY: your GitHub login is not in NEBULA_OPERATORS" });
+  if (!(await operatorFor(ctx.prisma, ctx.session))) {
+    await auditDenial(ctx.prisma, login, path.split(".").pop()!, "not a Nebula operator (env:any / NEBULA_OPERATORS)");
+    throw new TRPCError({ code: "FORBIDDEN", message: "READ-ONLY: you are not a Nebula operator (scope env:any)" });
   }
   return next({ ctx: { ...ctx, login } });
 });
@@ -125,11 +125,11 @@ const loginProcedure = protectedProcedure.use(async ({ ctx, next }) => next({ ct
 /** Owner-or-operator: the env's manifest `owner` (a label value of the
  * GitHub login) or an operator. Anyone else is refused BEFORE the gate, and
  * the refusal is audited like every other denial. */
-async function ownedEnv(ctx: { prisma: PrismaClient; login: string }, tool: string, name: string): Promise<{ manifest: NamedEnvManifest; pending: boolean }> {
+async function ownedEnv(ctx: { prisma: PrismaClient; login: string; session?: unknown }, tool: string, name: string): Promise<{ manifest: NamedEnvManifest; pending: boolean }> {
   const found = await findEnv(namedEnvDeps(), name);
   if (!found) throw new TRPCError({ code: "NOT_FOUND", message: `env "${name}" does not exist` });
   const owner = found.manifest.owner.toLowerCase() === toLabelValue(ctx.login).toLowerCase();
-  if (!owner && !isOperator(ctx.login)) {
+  if (!owner && !(await operatorFor(ctx.prisma, (ctx.session ?? { login: ctx.login }) as { login?: string }))) {
     await auditDenial(ctx.prisma, ctx.login, tool, `not the owner (${found.manifest.owner}) and not a Nebula operator`, name);
     throw new TRPCError({ code: "FORBIDDEN", message: `DENIED: '${name}' belongs to ${found.manifest.owner}; only its owner or a Nebula operator may do this` });
   }
@@ -222,9 +222,9 @@ async function lifecyclePlan<T>(ctx: { prisma: PrismaClient; login: string }, to
 
 export const actionsRouter = router({
   /** Who am I to Nebula: read-only or operator. */
-  me: protectedProcedure.query(({ ctx }) => {
+  me: protectedProcedure.query(async ({ ctx }) => {
     const login = loginOf(ctx.session);
-    return { login, operator: isOperator(login), ownerLabel: toLabelValue(login), stagingApiUrl: process.env.NEBULA_STAGING_API_URL || null };
+    return { login, operator: await operatorFor(ctx.prisma, ctx.session), scopes: ctx.person?.scopes ?? [], ownerLabel: toLabelValue(login), stagingApiUrl: process.env.NEBULA_STAGING_API_URL || null };
   }),
 
   /** The Environments grid: every named-env manifest in twizz-gitops,

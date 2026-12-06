@@ -17,6 +17,7 @@ const NAV: { href: string; label: string; glyph: string; blurb: string }[] = [
   { href: "/monitor", label: "Monitor", glyph: "Mo", blurb: "prod + staging at a glance: traffic, CPU/memory, pods, node headroom, database (live)" },
   { href: "/capacity", label: "Capacity", glyph: "Ca", blurb: "size pods, nodes and Atlas: NonProd/staging by PR, staging/prod live (operators, gated)" },
   { href: "/lifecycle", label: "Lifecycle", glyph: "Lc", blurb: "what is outdated or vulnerable across the stack, and this month's upgrade bundle: preview, smoke, staging, sign-off (operators, gated)" },
+  { href: "/access", label: "Access", glyph: "Ac", blurb: "people and what each may read or do (admins)" },
 ];
 
 const STORAGE_KEY = "nebula.sidebar.collapsed";

@@ -8,11 +8,13 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { prisma } from "@twizz-idp/db";
 import { appRouter } from "@/server/routers/_app";
-import { authenticateMcp } from "@/server/mcp/auth";
+import { authenticateMcp, bearerOf } from "@/server/mcp/auth";
+import { mcpAuthMode, personForToken, TOKEN_PREFIX } from "@/server/mcp/oauth";
+import { MCP_SCOPES, type McpScope } from "@/server/mcp/identity";
 import { registerNebulaTools } from "@/server/mcp/tools";
 import { sentinelGet } from "@/server/mcp/sentinel";
 import { observerDeps } from "@/server/nebula/observer";
-import { isOperator } from "@/lib/nebula/operators";
+import { operatorFor } from "@/server/access";
 import type { Context } from "@/server/context";
 
 export const runtime = "nodejs";
@@ -43,15 +45,49 @@ const jsonRpcError = (status: number, message: string) =>
     headers: { "content-type": "application/json", ...(status === 401 ? { "www-authenticate": 'Bearer realm="nebula"' } : {}), ...(status === 503 ? { "retry-after": "5" } : {}) },
   });
 
+type McpCallSession = { user: { name: string | null; email: string; image: null }; login: string; uid?: string; accessToken?: string; expires: string; via: "mcp"; google: string; aws: string; scopes: McpScope[] };
+
+/** Who is calling: a Nebula token from the local bridge (Phase 2, docs/NEBULA-SSO-PLAN.md §6),
+ *  or the legacy three proofs (§N7.1), per NEBULA_MCP_AUTH (both | oauth | legacy). */
+async function callerOf(req: Request): Promise<{ ok: true; session: McpCallSession } | { ok: false; status: 401 | 403 | 503; reason: string }> {
+  const bearer = bearerOf(req.headers.get("authorization"));
+  const mode = mcpAuthMode();
+  if (bearer?.startsWith(TOKEN_PREFIX)) {
+    if (mode === "legacy") return { ok: false, status: 401, reason: "Nebula sign-in tokens are not enabled here (NEBULA_MCP_AUTH=legacy)" };
+    const r = await personForToken(prisma, bearer).catch(() => ({ ok: false as const, reason: "Nebula could not check the token (database); retry" }));
+    if (!r.ok) {
+      await prisma.auditLog.create({ data: { actor: "unknown", action: "mcp.signin", allowed: false, detail: { via: "oauth", reason: r.reason } } }).catch(() => {});
+      return { ok: false, status: 401, reason: r.reason };
+    }
+    const p = r.person;
+    const email = p.googleEmail ?? "";
+    return {
+      ok: true,
+      session: {
+        user: { name: p.name ?? email, email, image: null },
+        // the GitHub login still keys env ownership and the legacy checks; GitHub reads use the platform token
+        login: p.githubLogin ?? email,
+        uid: p.userId,
+        expires: p.expiresAt.toISOString(),
+        via: "mcp",
+        google: email,
+        aws: "",
+        scopes: p.scopes.filter((x): x is McpScope => (MCP_SCOPES as readonly string[]).includes(x)),
+      },
+    };
+  }
+  if (mode === "oauth") return { ok: false, status: 401, reason: "sign in with the Nebula bridge (twizz-nebula extension / plugin)" };
+  const legacy = await authenticateMcp({ authorization: req.headers.get("authorization"), google: req.headers.get("x-nebula-google-token"), aws: req.headers.get("x-nebula-aws-sts") }, { prisma });
+  return legacy.ok ? { ok: true, session: legacy.session as McpCallSession } : legacy;
+}
+
 export async function POST(req: Request): Promise<Response> {
-  const auth = await authenticateMcp(
-    { authorization: req.headers.get("authorization"), google: req.headers.get("x-nebula-google-token"), aws: req.headers.get("x-nebula-aws-sts") },
-    { prisma },
-  );
+  const auth = await callerOf(req);
   if (!auth.ok) return jsonRpcError(auth.status, auth.reason);
   const { login, google, aws, scopes } = auth.session;
   // authority comes from the IDP, resolved here — never from anything the client sends
-  const operator = isOperator(login);
+  // operator = env:any once NEBULA_SCOPES=enforce; NEBULA_OPERATORS until then (server/access.ts)
+  const operator = await operatorFor(prisma, auth.session as unknown as { login?: string });
 
   const ctx = { session: auth.session, prisma } as unknown as Context;
   const server = new McpServer({ name: "nebula", version: "0.1.0" }, { instructions: INSTRUCTIONS });

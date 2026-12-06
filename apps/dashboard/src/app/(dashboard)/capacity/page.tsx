@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { isOperator } from "@/lib/nebula/operators";
+import { operatorFor } from "@/server/access";
+import { prisma } from "@twizz-idp/db";
 import { CapacityView } from "@/components/capacity/capacity-view";
 
 export const metadata: Metadata = { title: "Capacity" };
@@ -14,5 +15,5 @@ export default async function CapacityPage() {
   const session = await auth();
   if (!session?.user) redirect("/");
   const login = (session as { login?: string }).login ?? "";
-  return <CapacityView operator={isOperator(login)} login={login} />;
+  return <CapacityView operator={await operatorFor(prisma, session)} login={login} />;
 }

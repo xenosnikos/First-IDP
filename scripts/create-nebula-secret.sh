@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time: create Secrets Manager `preview/nebula` for the in-cluster Nebula UI
+# One-time: create Secrets Manager `nebula/dashboard` for the in-cluster Nebula UI
 # and its Postgres. Generates a fresh POSTGRES_PASSWORD and AUTH_SECRET; reuses
 # the GitHub OAuth client secret from apps/dashboard/.env.local (client
 # Ov23lirMDHUPPYwRkz5A). Prints key NAMES only, never values.
@@ -39,9 +39,9 @@ jq -n --arg pgpw "$PGPW" --arg auths "$AUTHS" --arg gcs "$GCS" '{
 }' > "$T"
 unset PGPW AUTHS GCS
 
-aws secretsmanager create-secret --region eu-west-1 --name preview/nebula \
+aws secretsmanager create-secret --region eu-west-1 --name nebula/dashboard \
   --description "Nebula UI (in-cluster) + its Postgres: DATABASE_URL, Auth.js, GitHub OAuth client, operator allowlist" \
   --secret-string "file://$T" --tags Key=Project,Value=twizz-idp \
   --query Name --output text
 
-echo "keys: $(aws secretsmanager get-secret-value --secret-id preview/nebula --region eu-west-1 --query SecretString --output text | jq -r 'keys|join(", ")')"
+echo "keys: $(aws secretsmanager get-secret-value --secret-id nebula/dashboard --region eu-west-1 --query SecretString --output text | jq -r 'keys|join(", ")')"

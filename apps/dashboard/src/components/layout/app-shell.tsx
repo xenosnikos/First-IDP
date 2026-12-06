@@ -4,13 +4,14 @@ import { Sidebar } from "./sidebar";
 import { TRPCProvider } from "@/lib/trpc-provider";
 import { ThemeToggle } from "@/components/nebula/theme-toggle";
 import { Pill } from "@/components/nebula/pill";
-import { isOperator } from "@/lib/nebula/operators";
+import { operatorFor } from "@/server/access";
+import { prisma } from "@twizz-idp/db";
 
 export async function AppShell({ children }: { children: React.ReactNode }) {
   const session = await auth();
   if (!session?.user) redirect("/");
   const login = (session as { login?: string }).login;
-  const operator = isOperator(login);
+  const operator = await operatorFor(prisma, session);
 
   return (
     <TRPCProvider>

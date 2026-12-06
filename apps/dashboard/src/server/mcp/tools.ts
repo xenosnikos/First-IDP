@@ -110,11 +110,15 @@ export const MCP_SELF_SERVICE_WRITES = ["create_env_from_repo", "rebuild_env", "
 export const MCP_OPERATOR_WRITES = ["create_named_env", "clone_staging_db", "promote_release", "merge_promotion"] as const;
 /** Operator-only READS (other people's audited activity). */
 export const MCP_OPERATOR_READS = ["recent_changes", "sentinel_archive_search"] as const;
+/** People holding `code:read`: read the code next to its logs (twizz-app repos, secrets refused). */
+export const MCP_CODE_TOOLS = ["code_tree", "code_read", "code_search", "deployed_commit"] as const;
+/** People holding `metrics:read`: business metrics (MongoDB) and product analytics (PostHog), totals only. */
+export const MCP_METRICS_TOOLS = ["users_summary", "earnings_summary", "transactions_summary", "subscriptions_summary", "product_overview", "product_trend", "product_events"] as const;
 /** Operators whose binding carries the matching capacity scope. */
 export const MCP_CAPACITY_WRITES = ["apply_live_capacity", "set_prod_atlas_tier"] as const;
 
 export const MCP_WRITE_TOOLS = [...MCP_SELF_SERVICE_WRITES, ...MCP_OPERATOR_WRITES, ...MCP_CAPACITY_WRITES] as const;
-export const MCP_TOOL_NAMES = [...MCP_READ_TOOLS, ...MCP_OPERATOR_READS, ...MCP_WRITE_TOOLS] as const;
+export const MCP_TOOL_NAMES = [...MCP_READ_TOOLS, ...MCP_OPERATOR_READS, ...MCP_CODE_TOOLS, ...MCP_METRICS_TOOLS, ...MCP_WRITE_TOOLS] as const;
 export type McpToolName = (typeof MCP_TOOL_NAMES)[number];
 
 /** Live tiers a person may resize through MCP: operator AND capacity:<tier>. */
@@ -127,6 +131,8 @@ export function liveTiersFor(who: { operator: boolean; scopes: readonly string[]
 export function toolsFor(who: { operator: boolean; scopes: readonly string[] }): McpToolName[] {
   const out: McpToolName[] = [...MCP_READ_TOOLS, ...MCP_SELF_SERVICE_WRITES];
   if (who.operator) out.push(...MCP_OPERATOR_READS, ...MCP_OPERATOR_WRITES);
+  if (who.scopes.includes("code:read")) out.push(...MCP_CODE_TOOLS);
+  if (who.scopes.includes("metrics:read")) out.push(...MCP_METRICS_TOOLS);
   if (liveTiersFor(who).length) out.push("apply_live_capacity");
   if (who.operator && who.scopes.includes("capacity:production")) out.push("set_prod_atlas_tier");
   return out;
@@ -254,6 +260,26 @@ export function registerNebulaTools(server: McpServer, d: NebulaMcpDeps): void {
   reg("list_repos", "twizz-app GitHub repos visible to you (name, default branch, language).", { q: z.string().max(100).optional().describe("substring filter"), limit: z.number().int().min(1).max(500).optional() }, RO, async (a) =>
     json(await c.project.listGithubRepos({ q: a.q, limit: a.limit ?? 100 })),
   );
+
+  // ── business metrics (scope metrics:read) ────────────────────────────
+  const periodArgs = { from: z.string().datetime().describe("ISO start, e.g. 2026-11-01T00:00:00Z"), to: z.string().datetime().optional().describe("ISO end (default now)"), bucket: z.enum(["day", "week", "month"]).optional() };
+  const metricsNote = "Production database, read-only, totals only (no personal data). Amounts in EUR.";
+  reg("users_summary", `Signups by period and type (creator / fan), top countries, all-time totals. ${metricsNote}`, periodArgs, RO, async (a) => json(await c.metrics.users(a)));
+  reg("earnings_summary", `Creator earnings: gross, net, site commission, sponsorship by period and by source; payout state (paid / validated unpaid / pending validation / refunded); top 10 creators by gross (username only). ${metricsNote}`, periodArgs, RO, async (a) => json(await c.metrics.earnings(a)));
+  reg("transactions_summary", `Payments (paymenttransactions) by type (subscription, mediapush, unlock link, tips, …) and status, amounts and counts, successful payments by gateway, and a success series. ${metricsNote}`, periodArgs, RO, async (a) => json(await c.metrics.transactions(a)));
+  reg("subscriptions_summary", `Active subscriptions now (by plan), started and expired in the period. ${metricsNote}`, periodArgs, RO, async (a) => json(await c.metrics.subscriptions(a)));
+  reg("product_overview", "PostHog: daily active users and events, and the 25 most frequent events, over the last N days (max 90).", { days: z.number().int().min(1).max(90).optional() }, RO, async (a) => json(await c.metrics.productOverview({ days: a.days ?? 30 })));
+  reg("product_trend", "PostHog: one event's daily or weekly count and unique users over the last N days (max 180). Use product_events for the exact event names.", { event: z.string().max(120), days: z.number().int().min(1).max(180).optional(), interval: z.enum(["day", "week"]).optional() }, RO, async (a) => json(await c.metrics.productTrend({ event: a.event, days: a.days ?? 30, interval: a.interval ?? "day" })));
+  reg("product_events", "PostHog: the tracked event names with their 30-day volume, most used first.", {}, RO, async () => json(await c.metrics.productEvents()));
+
+  // ── code (scope code:read) ───────────────────────────────────────────
+  reg("deployed_commit", "The git commit actually running for a service in production or staging (image → CodeBuild build → commit). Use it as the ref for code_read when diagnosing from logs.", { service: z.enum(["moly-backend"]), tier: z.enum(["production", "staging"]) }, RO, async (a) => json(await c.code.deployedCommit({ service: a.service, tier: a.tier })));
+
+  reg("code_tree", "List files of a twizz-app repo at a ref (branch, tag or commit), optionally under a folder. Secret-shaped files are never listed.", { repo, ref: z.string().max(120), path: z.string().max(400).optional() }, RO, async (a) => json(await c.code.tree({ repo: a.repo, ref: a.ref, path: a.path })));
+
+  reg("code_read", "Read a file of a twizz-app repo at a ref, with line numbers (at most 400 lines per call; use fromLine/toLine). Pair with deployed_commit to read the code that is running. Secret-shaped files are refused.", { repo, ref: z.string().max(120), path: z.string().min(1).max(400), fromLine: z.number().int().min(1).optional(), toLine: z.number().int().min(1).optional() }, RO, async (a) => json(await c.code.read({ repo: a.repo, ref: a.ref, path: a.path, fromLine: a.fromLine, toLine: a.toLine })));
+
+  reg("code_search", "Search a twizz-app repo's code (GitHub search, default branch only), e.g. for an error message from fetch_logs. Returns paths and matching fragments.", { repo, query: z.string().min(2).max(200), limit: z.number().int().min(1).max(50).optional() }, RO, async (a) => json(await c.code.search({ repo: a.repo, query: a.query, limit: a.limit })));
 
   reg("list_branches", "Branches of a twizz-app repo.", { repo, q: z.string().max(120).optional(), limit: z.number().int().min(1).max(500).optional() }, RO, async (a) =>
     json(await c.project.listBranches({ repo: a.repo, q: a.q, limit: a.limit ?? 100 })),
